@@ -55,6 +55,13 @@ export async function PUT(request: Request) {
     ].map((v) => (v ? 1 : 0));
     const tz =
       typeof body.notificationTz === "string" ? body.notificationTz : "auto";
+    if (tz !== "auto") {
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone: tz });
+      } catch {
+        return Response.json({ error: "알림 시간대를 확인해주세요." }, { status: 422 });
+      }
+    }
     await context.db
       .prepare(
         `UPDATE notification_preferences SET ${fields.map((field) => `${field} = ?`).join(", ")}, notification_tz = ?, updated_at = ? WHERE user_id = ?`,

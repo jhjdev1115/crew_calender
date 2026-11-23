@@ -5,6 +5,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import type { User } from "firebase/auth";
@@ -445,6 +446,21 @@ function NavIcon({ name }: { name: keyof typeof navIcons }) {
     </svg>
   );
 }
+// 메인 친구는 localStorage에 저장 → useSyncExternalStore로 읽음 (다른 탭 변경도 반영)
+const primaryFriendEvent = "crewsync-primary-friend-change";
+function subscribePrimaryFriend(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(primaryFriendEvent, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(primaryFriendEvent, onChange);
+  };
+}
+function savePrimaryFriend(key: string, friendId: string) {
+  window.localStorage.setItem(key, friendId);
+  window.dispatchEvent(new Event(primaryFriendEvent));
+}
+
 function AppHeader({ go }: { go: (screen: Screen) => void }) {
   return (
     <header className="app-header">
@@ -2428,31 +2444,22 @@ function FriendPage({
     expiresAt: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [scheduleExpanded, setScheduleExpanded] = useState(false);
   const atFreeFriendLimit =
     subscription.plan !== "pro" && partner.friends.length >= freeFriendLimit;
-  const [selectedFriendId, setSelectedFriendId] = useState<string | null>(
-    primaryFriendId ?? partner.friends[0]?.user_id ?? null,
-  );
+  const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
+  // 고른 친구가 없거나 목록에서 사라지면 메인 친구 → 첫 친구 순으로 보여줌
   const selectedFriend =
     partner.friends.find((friend) => friend.user_id === selectedFriendId) ??
+    partner.friends.find((friend) => friend.user_id === primaryFriendId) ??
     partner.friends[0] ??
     null;
   const selectedDuties = selectedFriend
     ? partner.friendDuties.filter((duty) => duty.user_id === selectedFriend.user_id)
     : [];
-  useEffect(() => {
-    if (
-      selectedFriendId &&
-      partner.friends.some((friend) => friend.user_id === selectedFriendId)
-    ) {
-      return;
-    }
-    setSelectedFriendId(primaryFriendId ?? partner.friends[0]?.user_id ?? null);
-  }, [partner.friends, primaryFriendId, selectedFriendId]);
-  useEffect(() => {
-    setScheduleExpanded(false);
-  }, [selectedFriend?.user_id, month]);
+  // 친구나 달이 바뀌면 상세 일정은 접힌 상태로 (펼친 대상을 키로 기억)
+  const scheduleKey = `${selectedFriend?.user_id ?? ""}:${month}`;
+  const [expandedScheduleKey, setExpandedScheduleKey] = useState<string | null>(null);
+  const scheduleExpanded = expandedScheduleKey === scheduleKey;
   const cells = useMemo(() => {
     const [year, mon] = month.split("-").map(Number);
     const first = new Date(year, mon - 1, 1);
@@ -2631,7 +2638,7 @@ function FriendPage({
             <button
               className="friend-schedule-toggle"
               aria-expanded={scheduleExpanded}
-              onClick={() => setScheduleExpanded((expanded) => !expanded)}
+              onClick={() => setExpandedScheduleKey(scheduleExpanded ? null : scheduleKey)}
             >
               <span>상세 일정 {selectedDuties.length}개</span>
               <b>{scheduleExpanded ? "접기" : "펼치기"}</b>
@@ -3528,7 +3535,6 @@ export default function Home() {
     friends: [],
     friendDuties: [],
   });
-  const [primaryFriendId, setPrimaryFriendId] = useState<string | null>(null);
   const [blockedUsers, setBlockedUsers] = useState<BlockedUser[]>([]);
   const [displayPreferences, setDisplayPreferences] =
     useState<DisplayPreferences>(() => {
@@ -3569,46 +3575,32 @@ export default function Home() {
     setToast(message);
     window.setTimeout(() => setToast(null), 2800);
   }, []);
+  const primaryFriendKey = profile?.user_id
+    ? `crewsync-primary-friend:${profile.user_id}`
+    : null;
+  const primaryFriendId = useSyncExternalStore(
+    subscribePrimaryFriend,
+    () => (primaryFriendKey ? window.localStorage.getItem(primaryFriendKey) : null),
+    () => null,
+  );
   useEffect(() => {
-    if (!profile?.user_id) {
-      setPrimaryFriendId(null);
-      return;
-    }
-    setPrimaryFriendId(
-      window.localStorage.getItem(
-        `crewsync-primary-friend:${profile.user_id}`,
-      ),
-    );
-  }, [profile?.user_id]);
-  useEffect(() => {
-    if (!profile?.user_id || partner.friends.length === 0) return;
+    if (!primaryFriendKey || partner.friends.length === 0) return;
     if (
       primaryFriendId &&
       partner.friends.some((friend) => friend.user_id === primaryFriendId)
     ) {
       return;
     }
-    const fallbackId = partner.friends[0].user_id;
-    setPrimaryFriendId(fallbackId);
-    window.localStorage.setItem(
-      `crewsync-primary-friend:${profile.user_id}`,
-      fallbackId,
-    );
-  }, [partner.friends, primaryFriendId, profile?.user_id]);
+    savePrimaryFriend(primaryFriendKey, partner.friends[0].user_id);
+  }, [partner.friends, primaryFriendId, primaryFriendKey]);
   const selectPrimaryFriend = useCallback(
     (friendId: string) => {
       if (!partner.friends.some((friend) => friend.user_id === friendId)) return;
-      setPrimaryFriendId(friendId);
-      if (profile?.user_id) {
-        window.localStorage.setItem(
-          `crewsync-primary-friend:${profile.user_id}`,
-          friendId,
-        );
-      }
+      if (primaryFriendKey) savePrimaryFriend(primaryFriendKey, friendId);
       const friend = partner.friends.find((item) => item.user_id === friendId);
       notify(`${friend?.display_name ?? "선택한 친구"}님을 메인 시간표로 설정했어요.`);
     },
-    [notify, partner.friends, profile?.user_id],
+    [notify, partner.friends, primaryFriendKey],
   );
   const go = useCallback((next: Screen) => {
     if (next === "link") {
@@ -3728,16 +3720,27 @@ export default function Home() {
     );
   }, [displayPreferences]);
 
-  useEffect(
-    () =>
-      onAuthStateChanged(firebaseAuth, (user) => {
-        setAuthUser(user);
-        setAuthRequired(!user);
-        setReady(!user);
+  useEffect(() => {
+    // E2E 테스트 전용: localhost + 테스트가 심은 플래그일 때만 Firebase 로그인을 건너뜀.
+    // 서버(_lib.ts)도 localhost의 토큰 없는 요청을 local-development-user로 처리함.
+    if (
+      ["localhost", "127.0.0.1"].includes(window.location.hostname) &&
+      window.localStorage.getItem("crewsync-e2e-auth") === "1"
+    ) {
+      const timer = window.setTimeout(() => {
+        setAuthUser({ uid: "local-development-user" } as User);
+        setAuthRequired(false);
         setAuthReady(true);
-      }),
-    [],
-  );
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    return onAuthStateChanged(firebaseAuth, (user) => {
+      setAuthUser(user);
+      setAuthRequired(!user);
+      setReady(!user);
+      setAuthReady(true);
+    });
+  }, []);
 
   useEffect(() => {
     if (!authReady) return;

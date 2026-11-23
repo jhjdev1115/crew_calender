@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 네이티브 빌드 산출물 (번들된 JS·서드파티 소스)
+    "android/app/build/**",
+    "ios/App/build/**",
   ]),
 ]);
 

@@ -4,6 +4,8 @@ import {
   getSubscription,
   prepareRequest,
   rows,
+  isValidDate,
+  isValidLocalDateTime,
 } from "../../_lib";
 import { notifyPartnerRosterChanged } from "../../_push";
 
@@ -35,8 +37,6 @@ type ExistingDuty = {
 };
 
 const allowed = new Set(["flight", "off", "training"]);
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const dateTimePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
 function clean(value: unknown, max = 300): string {
   return String(value ?? "").trim().slice(0, max);
@@ -129,14 +129,14 @@ export async function POST(request: Request) {
       let startAt = "";
       let endAt = "";
 
-      startDate = datePattern.test(suppliedStartDate)
+      startDate = isValidDate(suppliedStartDate)
         ? suppliedStartDate
-        : dateTimePattern.test(suppliedStartAt)
+        : isValidLocalDateTime(suppliedStartAt)
           ? suppliedStartAt.slice(0, 10)
           : "";
-      endDate = datePattern.test(suppliedEndDate) ? suppliedEndDate : "";
-      startAt = dateTimePattern.test(suppliedStartAt) ? suppliedStartAt : "";
-      endAt = dateTimePattern.test(suppliedEndAt) ? suppliedEndAt : "";
+      endDate = isValidDate(suppliedEndDate) ? suppliedEndDate : "";
+      startAt = isValidLocalDateTime(suppliedStartAt) ? suppliedStartAt : "";
+      endAt = isValidLocalDateTime(suppliedEndAt) ? suppliedEndAt : "";
       if (startAt) startDate = "";
       if (endAt) endDate = "";
       if (endDate && endDate < startDate) endDate = "";

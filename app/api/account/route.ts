@@ -15,6 +15,14 @@ export async function DELETE(request: Request) {
         .bind(context.user.userId),
       context.db
         .prepare(
+          "DELETE FROM native_notification_deliveries WHERE token_id IN (SELECT id FROM native_push_tokens WHERE user_id = ?)",
+        )
+        .bind(context.user.userId),
+      context.db
+        .prepare("DELETE FROM native_push_tokens WHERE user_id = ?")
+        .bind(context.user.userId),
+      context.db
+        .prepare(
           "DELETE FROM active_memberships WHERE connection_id IN (SELECT id FROM connections WHERE user_low_id = ? OR user_high_id = ?)",
         )
         .bind(context.user.userId, context.user.userId),

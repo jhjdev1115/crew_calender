@@ -49,10 +49,12 @@ const nonAirportCodes = new Set([
   "OFF", "REC", "REQ", "RPT", "SEC", "SIM", "SNY", "STB", "UTC",
 ]);
 
-function isoDate(dayMonth: string, year: string) {
+function isoDate(dayMonth: string, year: string, startMonth?: string, endYear?: string) {
   const match = dayMonth.toUpperCase().match(/^(\d{2})([A-Z]{3})$/);
   const month = match ? monthNumbers[match[2]] : null;
-  return match && month ? `${year}-${month}-${match[1]}` : "";
+  // 12월→1월처럼 해를 넘기는 로스터: 시작 월보다 앞선 월은 종료 연도
+  const resolvedYear = month && startMonth && endYear && month < startMonth ? endYear : year;
+  return match && month ? `${resolvedYear}-${month}-${match[1]}` : "";
 }
 
 function nearestHeader(token: PdfToken, headers: PdfToken[]) {
@@ -198,7 +200,12 @@ export function analyzeRosterTokens(tokens: PdfToken[]): LocalRosterAnalysis {
 
   const items: LocalRosterItem[] = [];
   for (const header of headers) {
-    const date = isoDate(header.text.trim(), year);
+    const date = isoDate(
+      header.text.trim(),
+      year,
+      period ? monthNumbers[period[2].toUpperCase()] : undefined,
+      period?.[6],
+    );
     if (!date) continue;
     const key = `${header.page}:${header.text}:${header.x.toFixed(1)}`;
     const column = (grouped.get(key) ?? []).sort((a, b) => b.y - a.y || a.x - b.x);

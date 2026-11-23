@@ -1,4 +1,4 @@
-import { apiError, monthBounds, prepareRequest, rows } from "../_lib";
+import { apiError, isValidDate, isValidLocalDateTime, monthBounds, prepareRequest, rows } from "../_lib";
 import { notifyPartnerRosterChanged } from "../_push";
 
 type DutyInput = {
@@ -28,7 +28,6 @@ const allowed = new Set([
   "custom",
 ]);
 const allDay = new Set(["off", "leave"]);
-const localDateTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
 export async function GET(request: Request) {
   try {
@@ -93,8 +92,8 @@ export async function POST(request: Request) {
     const endAt = isAllDay ? null : (body.endAt ?? "");
     if (
       isAllDay &&
-      (!/^\d{4}-\d{2}-\d{2}$/.test(startDate!) ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(endDate!) ||
+      (!isValidDate(startDate) ||
+        !isValidDate(endDate) ||
         startDate! > endDate!)
     )
       return Response.json(
@@ -105,8 +104,8 @@ export async function POST(request: Request) {
       !isAllDay &&
       (!startAt ||
         !endAt ||
-        !localDateTime.test(startAt) ||
-        !localDateTime.test(endAt) ||
+        !isValidLocalDateTime(startAt) ||
+        !isValidLocalDateTime(endAt) ||
         (type !== "flight" && new Date(endAt) <= new Date(startAt)))
     )
       return Response.json(

@@ -196,6 +196,7 @@ export function monthBounds(
 ): { start: string; end: string } | null {
   if (!value || !/^\d{4}-\d{2}$/.test(value)) return null;
   const [year, month] = value.split("-").map(Number);
+  if (month < 1 || month > 12) return null;
   const start = `${value}-01`;
   const end = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
   return { start, end };
@@ -224,10 +225,27 @@ export async function hashInviteCode(
   ).join("");
 }
 
+/** YYYY-MM-DD 형식이면서 실제로 있는 날짜인지 (2월 31일 등 거부) */
+export function isValidDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+
+/** YYYY-MM-DDTHH:mm 형식이면서 실제로 있는 날짜·시각인지 (25시, 61분 등 거부) */
+export function isValidLocalDateTime(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return false;
+  const time = Date.parse(`${value}:00Z`);
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 16) === value;
+}
+
 export function apiError(
   error: unknown,
   fallback = "요청을 처리하지 못했어요.",
 ) {
+  // request.json()이 깨진 본문에서 던지는 SyntaxError는 클라이언트 잘못 → 400
+  if (error instanceof SyntaxError)
+    return Response.json({ error: "요청 형식이 올바르지 않아요." }, { status: 400 });
   console.error(error instanceof Error ? error.message : fallback);
   return Response.json({ error: fallback }, { status: 500 });
 }

@@ -13,13 +13,19 @@
     "db:migrate:cloudflare": "wrangler d1 migrations apply crewsync-production --remote --config wrangler.jsonc",
     "secrets:cloudflare": "node scripts/configure-cloudflare-secrets.mjs",
     "test": "npm run build && node --test tests/rendered-html.test.mjs",
-    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern android/app/src/main/assets --ignore-pattern ios/App/App/public",
+    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern android/app/src/main/assets --ignore-pattern ios/App/App/public --ignore-pattern harness-report",
     "db:generate": "drizzle-kit generate",
     "android:add": "cap add android",
     "android:sync": "cap sync android",
     "android:open": "cap open android",
     "android:build:debug": "cap sync android && cd android && gradlew.bat assembleDebug",
-    "android:build:release": "cap sync android && cd android && gradlew.bat bundleRelease"
+    "android:build:release": "cap sync android && cd android && gradlew.bat bundleRelease",
+    "typecheck": "tsc --noEmit",
+    "test:harness": "vitest run --config harness/vitest.config.ts",
+    "test:harness:watch": "vitest --config harness/vitest.config.ts",
+    "test:bugs": "vitest run --config harness/vitest.config.ts -t BUG",
+    "test:e2e": "playwright test --config harness/e2e/playwright.config.ts",
+    "check": "npm run typecheck && npm run lint && npm run test:harness && npm run test:e2e"
   },
   "dependencies": {
     "@block65/webcrypto-web-push": "^1.0.2",
@@ -41,6 +47,7 @@
   "devDependencies": {
     "@capacitor/cli": "^8.5.0",
     "@cloudflare/vite-plugin": "1.37.1",
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "4.2.1",
     "@types/node": "22.19.19",
     "@types/react": "19.2.14",
@@ -55,6 +62,7 @@
     "typescript": "5.9.3",
     "vinext": "0.0.50",
     "vite": "8.0.13",
+    "vitest": "^5.1.1",
     "wrangler": "4.92.0"
   },
   "type": "module"

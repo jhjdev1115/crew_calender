@@ -430,7 +430,9 @@ export async function notifyPartnerRosterChanged(
 export async function dispatchAllDue(db: D1Database) {
   const users = rows(
     await db
-      .prepare("SELECT DISTINCT user_id FROM push_subscriptions")
+      .prepare(
+        "SELECT user_id FROM push_subscriptions UNION SELECT user_id FROM native_push_tokens",
+      )
       .all<{ user_id: string }>(),
   );
   let sent = 0;

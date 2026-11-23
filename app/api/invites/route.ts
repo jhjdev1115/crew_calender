@@ -189,19 +189,22 @@ export async function POST(request: Request) {
       )
         return Response.json({ error: "무료 플랜은 친구 5명까지 등록할 수 있어요. 한쪽이 Pro로 업그레이드한 뒤 다시 시도해 주세요." }, { status: 403 });
 
-      await context.db.batch([
+      // 코드를 먼저 소모하고, 실제로 소모된 경우(changes() = 1)에만 친구 연결 → 동시 수락 시 한 명만 성공
+      const [consumed] = await context.db.batch([
+        context.db
+          .prepare("UPDATE invite_codes SET used_at = ? WHERE id = ? AND used_at IS NULL")
+          .bind(now, invite.id),
         context.db
           .prepare(
             `INSERT INTO connections (id, user_low_id, user_high_id, status, linked_at, unlinked_at)
-             VALUES (?, ?, ?, 'active', ?, NULL)
+             SELECT ?, ?, ?, 'active', ?, NULL WHERE changes() = 1
              ON CONFLICT(user_low_id, user_high_id) DO UPDATE SET
                status = 'active', linked_at = excluded.linked_at, unlinked_at = NULL`,
           )
           .bind(crypto.randomUUID(), low, high, now),
-        context.db
-          .prepare("UPDATE invite_codes SET used_at = ? WHERE id = ? AND used_at IS NULL")
-          .bind(now, invite.id),
       ]);
+      if (!consumed.meta.changes)
+        return Response.json({ error: "사용할 수 없는 코드예요." }, { status: 422 });
       return Response.json({ added: true, friendId: invite.issuer_user_id });
     }
 

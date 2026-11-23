@@ -64,3 +64,6 @@ next-env.d.ts
 /ios/App/App.xcworkspace/xcuserdata/
 /ios/App/App.xcodeproj/xcuserdata/
 *.xcuserstate
+
+# test harness reports
+harness-report/

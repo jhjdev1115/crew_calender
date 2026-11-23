@@ -168,9 +168,12 @@ async function initializeDatabase() {
       blocker_user_id TEXT NOT NULL REFERENCES profiles(user_id),
       blocked_user_id TEXT NOT NULL REFERENCES profiles(user_id),
       created_at TEXT NOT NULL,
-      PRIMARY KEY (blocker_user_id, blocked_user_id),
       CHECK (blocker_user_id != blocked_user_id)
     )`),
+    // 마이그레이션(0000)과 같은 모양: PK 대신 유니크 인덱스
+    db.prepare(
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_user_blocks_pair ON user_blocks(blocker_user_id, blocked_user_id)",
+    ),
     db.prepare(`CREATE TABLE IF NOT EXISTS active_memberships (
       user_id TEXT PRIMARY KEY REFERENCES profiles(user_id),
       connection_id TEXT NOT NULL REFERENCES connections(id),
