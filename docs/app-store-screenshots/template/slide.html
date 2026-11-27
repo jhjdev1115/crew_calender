@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; }
+  body {
+    width: 1290px; height: 2796px; overflow: hidden; position: relative;
+    font-family: "Apple SD Gothic Neo", "AppleSDGothicNeo", sans-serif;
+    background: linear-gradient(180deg, #1294F6 0%, #0A6FDB 100%);
+    color: #fff;
+  }
+  /* 은은한 원형 하이라이트 */
+  body::before {
+    content: ""; position: absolute; width: 1500px; height: 1500px; border-radius: 50%;
+    left: -420px; top: -760px; background: radial-gradient(circle, rgba(255,255,255,.22), rgba(255,255,255,0) 65%);
+  }
+  .copy { position: absolute; top: 200px; left: 0; right: 0; text-align: center; padding: 0 90px; }
+  h1 { margin: 0; font-size: 116px; font-weight: 800; line-height: 1.2; letter-spacing: -3px; }
+  p { margin: 36px 0 0; font-size: 50px; font-weight: 500; line-height: 1.4; opacity: .88; letter-spacing: -1px; }
+  .device {
+    position: absolute; left: 50%; top: 780px; transform: translateX(-50%);
+    width: 860px; padding: 18px; border-radius: 126px; background: #0d1626;
+    box-shadow: 0 60px 120px rgba(4, 40, 92, .45), inset 0 0 0 4px #2a3446;
+  }
+  .device img { display: block; width: 100%; border-radius: 110px; }
+  /* 시뮬레이터 캡처에는 다이내믹 아일랜드가 없어서 그려 넣는다 */
+  .device::after {
+    content: ""; position: absolute; left: 50%; top: 42px; transform: translateX(-50%);
+    width: 236px; height: 68px; border-radius: 34px; background: #000;
+  }
+</style>
+</head>
+<body>
+  <div class="copy"><h1 id="h"></h1><p id="s"></p></div>
+  <div class="device"><img id="img" alt=""></div>
+  <script>
+    const q = new URLSearchParams(location.search);
+    document.getElementById("h").innerHTML = q.get("h");
+    document.getElementById("s").innerHTML = q.get("s");
+    document.getElementById("img").src = "../" + q.get("img");
+  </script>
+</body>
+</html>
