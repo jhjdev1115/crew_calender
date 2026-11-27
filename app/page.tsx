@@ -27,7 +27,6 @@ import {
 } from "./native-purchases";
 import {
   isNativeApp,
-  isUnverifiedEmailUser,
   reauthenticate,
   signInWithApple,
   signInWithEmail,
@@ -589,8 +588,6 @@ function authMessage(error: unknown) {
       ? String(error.code)
       : "";
   if (code.includes("invalid-credential")) return t("이메일 또는 비밀번호를 확인해주세요.");
-  if (code.includes("email-not-verified"))
-    return t("인증 메일을 보냈어요. 메일의 링크를 누른 뒤 다시 로그인해주세요.");
   if (code.includes("email-already-in-use")) return t("이미 가입된 이메일이에요.");
   if (code.includes("weak-password")) return t("비밀번호는 6자 이상으로 입력해주세요.");
   if (code.includes("invalid-email")) return t("이메일 형식을 확인해주세요.");
@@ -3847,9 +3844,7 @@ export default function Home() {
       }, 0);
       return () => window.clearTimeout(timer);
     }
-    return onAuthStateChanged(firebaseAuth, (nextUser) => {
-      // 인증 전 이메일 계정은 서버가 거절하므로 로그인 안 된 상태로 둔다
-      const user = nextUser && isUnverifiedEmailUser(nextUser) ? null : nextUser;
+    return onAuthStateChanged(firebaseAuth, (user) => {
       setAuthUser(user);
       setAuthRequired(!user);
       setReady(!user);

@@ -54,7 +54,6 @@ export const en: Record<string, string> = {
   "이메일": "Email",
   "비밀번호": "Password",
   "로그인": "Sign in",
-  "인증 메일을 보냈어요. 메일의 링크를 누른 뒤 다시 로그인해주세요.": "We sent a verification email. Tap the link in it, then sign in again.",
   "계정을 삭제하려면 비밀번호를 다시 입력해주세요.": "Enter your password again to delete your account.",
   "로그인이 취소됐어요.": "Sign-in was canceled.",
   "같은 이메일로 가입한 계정이 있어요. 처음 가입한 방법으로 로그인해주세요.": "An account with this email already exists. Sign in the way you first signed up.",

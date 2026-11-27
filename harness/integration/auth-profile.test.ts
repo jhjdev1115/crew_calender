@@ -16,6 +16,13 @@ describe("인증 (getRequestUser)", () => {
     expect(result.status).toBe(401);
   });
 
+  test("콘솔에서 만든 이메일 계정은 메일 인증 없이 통과", async () => {
+    const result = await call(profile.GET, "/api/profile", {
+      user: { ...crew, verified: false, provider: "password" },
+    });
+    expect(result.status).toBe(200);
+  });
+
   test("다른 Firebase 프로젝트에서 발급된 토큰은 401", async () => {
     const result = await call(profile.GET, "/api/profile", {
       user: { ...crew, audience: "someone-elses-project" },

@@ -186,7 +186,10 @@ export async function getRequestUser(request: Request): Promise<ApiUser | null> 
       },
     );
     const email = typeof payload.email === "string" ? payload.email : null;
-    if (!payload.sub || !email || payload.email_verified !== true) return null;
+    // 이메일 계정은 Firebase 콘솔에서만 만든다(가입 차단, 심사용 데모 계정). 그래서 메일 인증 없이 받는다
+    const provider = (payload.firebase as { sign_in_provider?: string } | undefined)?.sign_in_provider;
+    const trusted = payload.email_verified === true || provider === "password";
+    if (!payload.sub || !email || !trusted) return null;
     return {
       userId: payload.sub,
       email,

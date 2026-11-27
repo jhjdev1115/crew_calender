@@ -10,6 +10,7 @@ export type TestUser = {
   email?: string;
   verified?: boolean;
   audience?: string;
+  provider?: string;
 };
 
 export const crew: TestUser = { id: "user-crew", name: "승무원A" };
@@ -24,6 +25,7 @@ export function tokenFor(user: TestUser) {
     email: user.email ?? `${user.id}@crewsync.test`,
     email_verified: user.verified ?? true,
     name: user.name,
+    firebase: { sign_in_provider: user.provider ?? "google.com" },
     aud: projectId,
     iss: `https://securetoken.google.com/${projectId}`,
   };

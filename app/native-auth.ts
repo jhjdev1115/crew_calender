@@ -4,7 +4,6 @@ import {
   EmailAuthProvider,
   GoogleAuthProvider,
   OAuthProvider,
-  sendEmailVerification,
   signInWithEmailAndPassword,
   reauthenticateWithCredential,
   signInWithCredential,
@@ -57,19 +56,8 @@ export const signInWithGoogle = () => signInWith("google");
 export const signInWithApple = () => signInWith("apple");
 
 // 이메일 로그인은 App Store 심사용 데모 계정을 위한 것이라 가입 없이 로그인만 연다(계정은 Firebase 콘솔에서 만든다)
-export const isUnverifiedEmailUser = (user: User) =>
-  !user.emailVerified && user.providerData.some((p) => p.providerId === "password");
-
-export const signInWithEmail = async (email: string, password: string) => {
-  const result = await signInWithEmailAndPassword(firebaseAuth, email, password);
-  // 서버는 인증된 이메일만 받으므로, 처음 로그인하면 인증 메일을 보내고 로그아웃시킨다
-  if (isUnverifiedEmailUser(result.user)) {
-    await sendEmailVerification(result.user);
-    await signOut(firebaseAuth);
-    throw Object.assign(new Error("email-not-verified"), { code: "auth/email-not-verified" });
-  }
-  return result;
-};
+export const signInWithEmail = (email: string, password: string) =>
+  signInWithEmailAndPassword(firebaseAuth, email, password);
 
 // 계정 삭제 전 재인증: 사용자가 가입한 방식(Google/Apple)으로 다시 로그인시킨다
 export const reauthenticate = async (user: User, askPassword?: () => string | null) => {
