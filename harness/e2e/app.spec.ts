@@ -39,7 +39,7 @@ const verifyRoster = [3, 6, 9].map((day) => ({
 
 async function fillProfile(page: Page, role: "승무원" | "친구", name: string) {
   await page.goto("/");
-  await page.getByRole("button", { name: "CrewSync 시작하기" }).click();
+  await page.getByRole("button", { name: "Roloo 시작하기" }).click();
   await expect(page.getByRole("heading", { name: "어떻게 사용하시나요?" })).toBeVisible();
   // 승무원 카드 설명에도 "친구"가 들어가서, 굵은 제목(strong)으로 정확히 고름
   await page
@@ -127,7 +127,7 @@ test("달 이동을 빠르게 연타해도 에러 없음", async ({ page }) => {
 
 test("이름 입력칸은 20자에서 막힌다", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "CrewSync 시작하기" }).click();
+  await page.getByRole("button", { name: "Roloo 시작하기" }).click();
   await page.getByRole("button", { name: "다음", exact: true }).click();
   const input = page.getByLabel("표시 이름");
   await input.fill("");

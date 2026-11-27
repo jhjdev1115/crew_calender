@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
     requestHeaders.get("x-forwarded-proto") ??
     (host.includes("localhost") ? "http" : "https");
   const origin = `${protocol}://${host}`;
-  const title = "CrewSync — 서로의 일정을, 더 쉽게";
+  const title = "Roloo — 서로의 일정을, 더 쉽게";
   const description =
     "승무원과 파트너가 일정을 안전하게 공유하고 같은 날짜 휴무를 확인하는 캘린더";
 
@@ -39,7 +39,7 @@ export async function generateMetadata(): Promise<Metadata> {
           url: `${origin}/og.png`,
           width: 1731,
           height: 909,
-          alt: "CrewSync 일정 공유 캘린더",
+          alt: "Roloo 일정 공유 캘린더",
         },
       ],
     },

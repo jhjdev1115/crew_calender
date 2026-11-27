@@ -82,14 +82,14 @@ export default function DeleteAccountPage() {
     <main className="public-policy-page">
       <article className="public-policy-card public-delete-card">
         <header className="public-policy-header">
-          <Link href="/" className="public-policy-brand" aria-label="CrewSync 홈">
+          <Link href="/" className="public-policy-brand" aria-label="Roloo 홈">
             <span aria-hidden="true">↗</span>
-            <strong>CrewSync</strong>
+            <strong>Roloo</strong>
           </Link>
           <p>Google Play 계정 삭제 안내</p>
           <h1>계정과 데이터를 삭제할 수 있어요</h1>
           <p className="public-policy-lead">
-            아래에서 CrewSync에 사용한 Google 또는 Apple 계정으로 로그인하면 앱을 설치하지
+            아래에서 Roloo에 사용한 Google 또는 Apple 계정으로 로그인하면 앱을 설치하지
             않고도 계정 삭제를 요청할 수 있습니다.
           </p>
         </header>
@@ -101,11 +101,11 @@ export default function DeleteAccountPage() {
             <li>등록한 비행·휴무·교육 등 모든 일정</li>
             <li>친구 연결, 초대 코드와 차단 목록</li>
             <li>알림 설정과 푸시 구독 정보</li>
-            <li>CrewSync 구독 권한 기록</li>
+            <li>Roloo 구독 권한 기록</li>
           </ul>
           <p>
             법령상 별도 보관 의무가 있는 결제 기록은 Google Play 등 결제
-            제공업체의 정책에 따라 보관될 수 있습니다. CrewSync에 저장된 서비스
+            제공업체의 정책에 따라 보관될 수 있습니다. Roloo에 저장된 서비스
             데이터는 삭제 후 복구할 수 없습니다.
           </p>
         </section>
@@ -115,7 +115,7 @@ export default function DeleteAccountPage() {
         ) : deleted ? (
           <div className="public-delete-success" role="status">
             <strong>계정 삭제가 완료되었습니다.</strong>
-            <p>CrewSync 계정과 저장된 서비스 데이터를 더 이상 사용할 수 없습니다.</p>
+            <p>Roloo 계정과 저장된 서비스 데이터를 더 이상 사용할 수 없습니다.</p>
           </div>
         ) : !user ? (
           <div className="public-delete-signin">
@@ -144,7 +144,7 @@ export default function DeleteAccountPage() {
               onClick={removeAccount}
               disabled={!confirmed || busy}
             >
-              {busy ? "계정 삭제 중…" : "CrewSync 계정 영구 삭제"}
+              {busy ? "계정 삭제 중…" : "Roloo 계정 영구 삭제"}
             </button>
           </div>
         )}
@@ -154,7 +154,7 @@ export default function DeleteAccountPage() {
         <section>
           <h2>앱에서도 삭제할 수 있습니다</h2>
           <p>
-            CrewSync 앱에서 <strong>설정 → 계정 삭제</strong>를 선택해도 같은
+            Roloo 앱에서 <strong>설정 → 계정 삭제</strong>를 선택해도 같은
             범위의 계정과 데이터가 삭제됩니다.
           </p>
         </section>
@@ -163,13 +163,13 @@ export default function DeleteAccountPage() {
           <h2>도움이 필요한 경우</h2>
           <p>
             로그인할 수 없다면 계정에 사용한 이메일 주소로
-            <a href="mailto:jhjdev1115@gmail.com?subject=CrewSync%20계정%20삭제%20요청"> jhjdev1115@gmail.com</a>에
+            <a href="mailto:jhjdev1115@gmail.com?subject=Roloo%20계정%20삭제%20요청"> jhjdev1115@gmail.com</a>에
             삭제 요청을 보내주세요. 본인 확인 후 처리합니다.
           </p>
         </section>
 
         <footer className="public-policy-footer">
-          <Link href="/">CrewSync로 돌아가기</Link>
+          <Link href="/">Roloo로 돌아가기</Link>
           <Link href="/privacy">개인정보처리방침</Link>
         </footer>
       </article>

@@ -417,7 +417,7 @@ export async function notifyPartnerRosterChanged(
         title: "친구 일정이 변경됐어요",
         body: toBool(preferences.hide_details)
           ? "새 알림이 있어요"
-          : "CrewSync에서 새로운 공유 일정을 확인해보세요.",
+          : "Roloo에서 새로운 공유 일정을 확인해보세요.",
         tag: `roster-changed-${actorUserId}`,
         url: "/",
       },

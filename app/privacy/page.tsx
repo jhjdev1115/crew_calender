@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "개인정보처리방침 | CrewSync",
-  description: "CrewSync 개인정보처리방침",
+  title: "개인정보처리방침 | Roloo",
+  description: "Roloo 개인정보처리방침",
 };
 
 const effectiveDate = "2026년 8월 11일";
@@ -13,14 +13,14 @@ export default function PrivacyPolicyPage() {
     <main className="public-policy-page">
       <article className="public-policy-card">
         <header className="public-policy-header">
-          <Link href="/" className="public-policy-brand" aria-label="CrewSync 홈">
+          <Link href="/" className="public-policy-brand" aria-label="Roloo 홈">
             <span aria-hidden="true">↗</span>
-            <strong>CrewSync</strong>
+            <strong>Roloo</strong>
           </Link>
           <p>시행일 {effectiveDate}</p>
           <h1>개인정보처리방침</h1>
           <p className="public-policy-lead">
-            CrewSync는 승무 일정 관리와 친구 간 일정 공유에 필요한 최소한의
+            Roloo는 승무 일정 관리와 친구 간 일정 공유에 필요한 최소한의
             정보만 처리하며, 사용자가 자신의 정보를 직접 관리할 수 있도록
             합니다.
           </p>
@@ -74,7 +74,7 @@ export default function PrivacyPolicyPage() {
             로그인에는 Google Firebase Authentication을, 웹 서비스와 데이터
             저장에는 Cloudflare Workers 및 D1을 사용합니다. 유료 구독이
             제공되는 경우 Google Play Billing과 RevenueCat이 결제 및 구독
-            상태를 처리할 수 있습니다. CrewSync는 카드번호를 직접 저장하지
+            상태를 처리할 수 있습니다. Roloo는 카드번호를 직접 저장하지
             않습니다.
           </p>
         </section>
@@ -113,7 +113,7 @@ export default function PrivacyPolicyPage() {
         <section>
           <h2>9. 아동의 개인정보</h2>
           <p>
-            CrewSync는 만 18세 이상의 승무원과 성인 사용자를 대상으로 하며,
+            Roloo는 만 18세 이상의 승무원과 성인 사용자를 대상으로 하며,
             미성년자를 대상으로 서비스를 제공하지 않습니다.
           </p>
         </section>
@@ -126,7 +126,7 @@ export default function PrivacyPolicyPage() {
         </section>
 
         <footer className="public-policy-footer">
-          <Link href="/">CrewSync로 돌아가기</Link>
+          <Link href="/">Roloo로 돌아가기</Link>
           <Link href="/delete-account">계정 삭제 안내</Link>
         </footer>
       </article>

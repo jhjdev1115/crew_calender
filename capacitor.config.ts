@@ -6,7 +6,7 @@ const appUrl =
 
 const config: CapacitorConfig = {
   appId: "com.jhjdev.crewsync",
-  appName: "CrewSync",
+  appName: "Roloo",
   webDir: "dist/client",
   server: {
     url: appUrl,

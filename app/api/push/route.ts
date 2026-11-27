@@ -41,7 +41,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as SubscriptionBody & { action?: string };
     if (body.action === "test") {
       const sent = await sendPushToUser(context.db, context.user.userId, {
-        title: "CrewSync 알림 테스트",
+        title: "Roloo 알림 테스트",
         body: "알림이 정상적으로 연결됐어요.",
         tag: `test-${Date.now()}`,
         url: "/",

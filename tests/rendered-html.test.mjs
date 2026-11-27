@@ -2,16 +2,16 @@ import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 
-test("builds the CrewSync experience and metadata", async () => {
+test("builds the Roloo experience and metadata", async () => {
   const [page, layout] = await Promise.all([
     readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
   ]);
   await access(new URL("../dist/server/index.js", import.meta.url));
-  assert.match(layout, /CrewSync — 서로의 일정을, 더 쉽게/);
+  assert.match(layout, /Roloo — 서로의 일정을, 더 쉽게/);
   assert.match(layout, /og\.png/);
   assert.match(page, /서로의 일정을/);
-  assert.match(page, /CrewSync 시작하기/);
+  assert.match(page, /Roloo 시작하기/);
   assert.doesNotMatch(
     `${page}\n${layout}`,
     /codex-preview|react-loading-skeleton|Your site is taking shape/,
@@ -33,7 +33,7 @@ test("ships the finished app without starter preview dependencies", async () => 
   assert.match(page, /출발 시각/);
   assert.match(page, /도착 시각/);
   assert.match(page, /각 공항의 현지 시각으로 저장돼요/);
-  assert.match(layout, /CrewSync/);
+  assert.match(layout, /Roloo/);
   assert.doesNotMatch(packageJson, /react-loading-skeleton/);
   await assert.rejects(
     access(new URL("../app/_sites-preview", import.meta.url)),
@@ -103,7 +103,7 @@ test("publishes public privacy and complete account deletion flows", async () =>
     readFile(new URL("../app/api/account/route.ts", import.meta.url), "utf8"),
   ]);
 
-  assert.match(privacy, /CrewSync 개인정보처리방침/);
+  assert.match(privacy, /Roloo 개인정보처리방침/);
   assert.match(privacy, /로스터 PDF 원본은 브라우저 또는 기기 안에서만/);
   assert.match(deletionPage, /Google 계정으로 본인 확인/);
   assert.match(deletionPage, /reauthenticate\(/);

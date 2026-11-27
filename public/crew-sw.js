@@ -1,5 +1,5 @@
 self.addEventListener("push", (event) => {
-  let data = { title: "CrewSync", body: "새 알림이 있어요", tag: "crewsync", url: "/" };
+  let data = { title: "Roloo", body: "새 알림이 있어요", tag: "crewsync", url: "/" };
   try {
     if (event.data) data = { ...data, ...event.data.json() };
   } catch {

@@ -372,7 +372,7 @@ function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <div
       className={`logo-lockup ${compact ? "compact" : ""}`}
-      aria-label="CrewSync"
+      aria-label="Roloo"
     >
       <svg className="logo-mark" viewBox="0 0 120 120" aria-hidden="true">
         <rect
@@ -396,7 +396,7 @@ function Logo({ compact = false }: { compact?: boolean }) {
         </g>
       </svg>
       <strong>
-        Crew<span>Sync</span>
+        Rol<span>oo</span>
       </strong>
     </div>
   );
@@ -527,7 +527,7 @@ function Onboarding({
   onContinue,
   onTerms,
   onPrivacy,
-  buttonLabel = t("CrewSync 시작하기"),
+  buttonLabel = t("Roloo 시작하기"),
 }: {
   onContinue: () => void;
   onTerms?: () => void;
@@ -640,7 +640,7 @@ function LoginScreen({
         <Logo />
         <div className="hero-copy login-copy">
           <h1>{t("서로의 일정을,")}<br />{t("더 쉽게")}</h1>
-          <p>{t("안전하게 로그인하고 CrewSync를 시작하세요")}</p>
+          <p>{t("안전하게 로그인하고 Roloo를 시작하세요")}</p>
         </div>
       </div>
       <div className="auth-actions firebase-auth-actions">
@@ -2778,7 +2778,7 @@ function FriendPage({
               <div>
                 <button onClick={() => { navigator.clipboard.writeText(issued.code); toast(t("초대 코드를 복사했어요")); }}>{t("복사")}</button>
                 <button onClick={() => {
-                  if (navigator.share) navigator.share({ title: t("CrewSync 친구 초대"), text: issued.code });
+                  if (navigator.share) navigator.share({ title: t("Roloo 친구 초대"), text: issued.code });
                   else navigator.clipboard.writeText(issued.code);
                 }}>{t("공유")}</button>
               </div>
@@ -3015,7 +3015,7 @@ function NotificationSettings({
         <div className="setting-card single">
           <span>
             <strong>{t("전체 알림")}</strong>
-            <small>{saving ? t("저장 중…") : t("CrewSync의 모든 알림")}</small>
+            <small>{saving ? t("저장 중…") : t("Roloo의 모든 알림")}</small>
           </span>
           <Toggle
             label={t("전체 알림")}
@@ -3144,11 +3144,11 @@ function ProPage({
   const selected = packages.find((item) => item.identifier === chosen);
   return (
     <main className="screen form-screen pro-screen">
-      <TopBar title="CrewSync Pro" onBack={back} />
+      <TopBar title="Roloo Pro" onBack={back} />
       <section className="screen-body pro-body">
         <div className="pro-hero">
           <span>✦</span>
-          <h1>{isPro ? t("CrewSync Pro 이용 중") : t("일정을 더 여유롭게")}</h1>
+          <h1>{isPro ? t("Roloo Pro 이용 중") : t("일정을 더 여유롭게")}</h1>
           <p>{isPro ? t("모든 Pro 기능이 활성화되어 있어요.") : t("친구와 비행시간을 더 편하게 관리하세요.")}</p>
         </div>
         <section className="pro-benefit-list">
@@ -3250,7 +3250,7 @@ function BlockedListPage({
                 <span className="avatar avatar-medium">{user.display_name.slice(0, 1)}</span>
                 <span>
                   <strong>{user.display_name}</strong>
-                  <small>{[user.airline, user.base_airport].filter(Boolean).join(" · ") || t("CrewSync 사용자")}</small>
+                  <small>{[user.airline, user.base_airport].filter(Boolean).join(" · ") || t("Roloo 사용자")}</small>
                 </span>
                 <button
                   disabled={busyId === user.user_id}
@@ -3381,19 +3381,19 @@ function InformationPage({
       <TopBar title={privacy ? t("개인정보처리방침") : t("이용약관")} onBack={back} />
       <article className="screen-body info-document">
         <p className="document-date">{t("시행일: 2026년 8월 8일")}</p>
-        <h1>{privacy ? t("CrewSync 개인정보처리방침") : t("CrewSync 이용약관")}</h1>
+        <h1>{privacy ? t("Roloo 개인정보처리방침") : t("Roloo 이용약관")}</h1>
         {privacy ? (
           <>
             <h2>{t("1. 처리하는 정보")}</h2><p>{t("계정 식별정보, 표시 이름, 항공사·베이스 공항, 일정 및 친구 연결 정보를 서비스 제공에 필요한 범위에서 처리합니다.")}</p>
             <h2>{t("2. 로스터 PDF")}</h2><p>{t("원본 PDF는 사용자의 브라우저 안에서만 읽고 서버로 전송하지 않습니다. 사용자가 확인하고 등록한 최소 일정 데이터만 저장합니다.")}</p>
             <h2>{t("3. 친구 공유")}</h2><p>{t("친구에게는 비행 여부, 출발·도착 공항과 시각, 휴무·교육 등 허용된 일정만 공유합니다. 기종, 호텔명, 개인 메모는 공유하지 않습니다.")}</p>
-            <h2>{t("4. 결제 정보")}</h2><p>{t("구독 결제는 Google Play, Apple 및 RevenueCat이 처리하며 CrewSync는 카드번호를 직접 저장하지 않습니다. 구독 상태와 만료일만 저장할 수 있습니다.")}</p>
+            <h2>{t("4. 결제 정보")}</h2><p>{t("구독 결제는 Google Play, Apple 및 RevenueCat이 처리하며 Roloo는 카드번호를 직접 저장하지 않습니다. 구독 상태와 만료일만 저장할 수 있습니다.")}</p>
             <h2>{t("5. 보관 및 삭제")}</h2><p>{t("계정 삭제 요청 시 공유를 즉시 중단하고 복구 기간 이후 계정과 저장 데이터를 삭제합니다. 법령상 보관 의무가 있는 정보는 해당 기간 동안 분리 보관할 수 있습니다.")}</p>
             <h2>{t("6. 문의")}</h2><p>{t("개인정보 관련 문의는 jhjdev1115@gmail.com으로 보내주세요.")}</p>
           </>
         ) : (
           <>
-            <h2>{t("1. 서비스 목적")}</h2><p>{t("CrewSync는 승무원 일정 등록, 로스터 분석, 친구 간 일정 공유와 알림 기능을 제공합니다.")}</p>
+            <h2>{t("1. 서비스 목적")}</h2><p>{t("Roloo는 승무원 일정 등록, 로스터 분석, 친구 간 일정 공유와 알림 기능을 제공합니다.")}</p>
             <h2>{t("2. 사용자 책임")}</h2><p>{t("사용자는 업로드하거나 입력하는 로스터와 일정 정보를 이용할 권한이 있어야 하며, 회사 규정과 비밀유지 의무를 준수해야 합니다.")}</p>
             <h2>{t("3. 일정 정보")}</h2><p>{t("자동 분석 결과와 항공편 정보에는 오류가 있을 수 있으므로 실제 근무 전 공식 로스터와 항공사 안내를 확인해야 합니다.")}</p>
             <h2>{t("4. Pro 구독")}</h2><p>{t("Pro 기능은 스토어에 표시된 기간과 가격으로 자동 갱신될 수 있습니다. 해지하더라도 현재 결제 기간까지 이용할 수 있으며 환불은 각 스토어 정책을 따릅니다.")}</p>
@@ -3416,7 +3416,7 @@ function HelpPage({ back }: { back: () => void }) {
         <details><summary>{t("친구 일정이 갱신되지 않아요")}</summary><p>{t("화면을 다시 열거나 새로고침해 주세요. 차단 여부와 친구 연결 상태도 확인해 주세요.")}</p></details>
         <details><summary>{t("알림이 오지 않아요")}</summary><p>{t("설정의 알림 항목과 휴대폰 브라우저 또는 앱의 알림 권한이 모두 켜져 있어야 합니다.")}</p></details>
         <details><summary>{t("구독을 복원하고 싶어요")}</summary><p>{t("스토어 결제가 연결된 앱 버전에서는 Pro 화면의 구매 복원 기능으로 동일한 Google 또는 Apple 계정의 구독을 복원할 수 있습니다.")}</p></details>
-        <a className="button button-primary support-link" href="mailto:jhjdev1115@gmail.com?subject=CrewSync%20문의">{t("이메일 문의하기")}</a>
+        <a className="button button-primary support-link" href="mailto:jhjdev1115@gmail.com?subject=Roloo%20문의">{t("이메일 문의하기")}</a>
         <small className="support-email">jhjdev1115@gmail.com</small>
       </section>
     </main>
@@ -3432,7 +3432,7 @@ function AboutPage({ back, notify }: { back: () => void; notify: (message: strin
         <h1>{t("버전 1.0.0")}</h1>
         <p>{t("승무원과 친구의 일정을 안전하고 간편하게 공유하는 캘린더입니다.")}</p>
         <button className="button button-outline" onClick={() => notify(t("현재 최신 버전을 사용하고 있어요."))}>{t("업데이트 확인")}</button>
-        <small>© 2026 CrewSync</small>
+        <small>© 2026 Roloo</small>
       </section>
     </main>
   );
@@ -3494,7 +3494,7 @@ function Settings({
         </article>
         {section(t("구독"), [
           {
-            label: "CrewSync Pro",
+            label: "Roloo Pro",
             value: subscription.plan === "pro" ? t("이용 중") : t("무료 플랜"),
             action: () => go("pro"),
           },
@@ -4113,7 +4113,7 @@ export default function Home() {
     setDuties([]);
     setPartner({ invite: null, friends: [], friendDuties: [] });
     setScreen("onboarding");
-    notify(t("CrewSync 계정과 저장된 데이터가 삭제되었습니다."));
+    notify(t("Roloo 계정과 저장된 데이터가 삭제되었습니다."));
   };
   const logout = () => {
     void signOutEverywhere();

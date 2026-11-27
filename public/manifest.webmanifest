@@ -1,6 +1,6 @@
 {
-  "name": "CrewSync",
-  "short_name": "CrewSync",
+  "name": "Roloo",
+  "short_name": "Roloo",
   "description": "친구들과 함께 보는 승무원 공유 일정 캘린더",
   "start_url": "/",
   "display": "standalone",
