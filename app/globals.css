@@ -2047,6 +2047,8 @@ html[data-reduce-motion="true"] *::after {
   }
   .screen {
     min-height: 100svh;
+    /* 앱(iOS)에서 상태바·다이내믹 아일랜드 아래로 헤더가 가려지지 않게 */
+    padding-top: env(safe-area-inset-top);
   }
   .calendar-screen,
   .link-screen,

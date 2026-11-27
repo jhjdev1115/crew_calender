@@ -1,6 +1,13 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
+
+// viewport-fit=cover 가 있어야 iOS 앱에서 env(safe-area-inset-*) 값이 채워진다
+export const viewport: Viewport = {
+  // shortcut: vinext의 ViewportHead가 viewportFit을 버려서 width 문자열에 끼워 넣는다. vinext가 viewportFit을 지원하면 viewportFit: "cover"로 바꾼다
+  width: "device-width, viewport-fit=cover",
+  initialScale: 1,
+};
 
 export async function generateMetadata(): Promise<Metadata> {
   const requestHeaders = await headers();
