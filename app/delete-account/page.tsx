@@ -9,7 +9,8 @@ import {
 } from "firebase/auth";
 import { firebaseAuth } from "../firebase-client";
 import {
-  reauthenticateWithGoogle,
+  reauthenticate,
+  signInWithApple,
   signInWithGoogle,
 } from "../native-auth";
 
@@ -20,7 +21,7 @@ function errorMessage(error: unknown) {
       : "";
   if (code.includes("popup-closed")) return "Google 로그인이 취소되었습니다.";
   if (code.includes("popup-blocked")) return "브라우저에서 로그인 팝업을 허용해주세요.";
-  if (code.includes("requires-recent-login")) return "보안을 위해 Google에 다시 로그인해주세요.";
+  if (code.includes("requires-recent-login")) return "보안을 위해 다시 로그인해주세요.";
   return "계정 삭제를 완료하지 못했습니다. 잠시 후 다시 시도해주세요.";
 }
 
@@ -41,11 +42,11 @@ export default function DeleteAccountPage() {
     [],
   );
 
-  const signIn = async () => {
+  const signIn = async (provider: () => Promise<unknown>) => {
     setBusy(true);
     setMessage(null);
     try {
-      await signInWithGoogle();
+      await provider();
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -58,7 +59,7 @@ export default function DeleteAccountPage() {
     setBusy(true);
     setMessage(null);
     try {
-      const credential = await reauthenticateWithGoogle(user);
+      const credential = await reauthenticate(user);
       const token = await credential.user.getIdToken();
       const response = await fetch("/api/account", {
         method: "DELETE",
@@ -86,7 +87,7 @@ export default function DeleteAccountPage() {
           <p>Google Play 계정 삭제 안내</p>
           <h1>계정과 데이터를 삭제할 수 있어요</h1>
           <p className="public-policy-lead">
-            아래에서 CrewSync에 사용한 Google 계정으로 로그인하면 앱을 설치하지
+            아래에서 CrewSync에 사용한 Google 또는 Apple 계정으로 로그인하면 앱을 설치하지
             않고도 계정 삭제를 요청할 수 있습니다.
           </p>
         </header>
@@ -115,9 +116,14 @@ export default function DeleteAccountPage() {
             <p>CrewSync 계정과 저장된 서비스 데이터를 더 이상 사용할 수 없습니다.</p>
           </div>
         ) : !user ? (
-          <button className="public-primary-button" onClick={signIn} disabled={busy}>
-            {busy ? "Google 로그인 중…" : "Google 계정으로 본인 확인"}
-          </button>
+          <div className="public-delete-signin">
+            <button className="public-primary-button" onClick={() => signIn(signInWithGoogle)} disabled={busy}>
+              {busy ? "로그인 중…" : "Google 계정으로 본인 확인"}
+            </button>
+            <button className="public-primary-button" onClick={() => signIn(signInWithApple)} disabled={busy}>
+              {busy ? "로그인 중…" : "Apple 계정으로 본인 확인"}
+            </button>
+          </div>
         ) : (
           <div className="public-delete-action">
             <p>

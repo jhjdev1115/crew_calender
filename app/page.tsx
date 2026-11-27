@@ -27,7 +27,8 @@ import {
 } from "./native-purchases";
 import {
   isNativeApp,
-  reauthenticateWithGoogle,
+  reauthenticate,
+  signInWithApple,
   signInWithGoogle,
   signOutEverywhere,
 } from "./native-auth";
@@ -590,8 +591,21 @@ function authMessage(error: unknown) {
   if (code.includes("weak-password")) return t("비밀번호는 6자 이상으로 입력해주세요.");
   if (code.includes("invalid-email")) return t("이메일 형식을 확인해주세요.");
   if (code.includes("popup-closed")) return t("Google 로그인이 취소됐어요.");
+  // Apple 로그인 창을 닫으면 AuthorizationError 1001이 온다
+  if (code.includes("1001") || String(error).includes("1001")) return t("로그인이 취소됐어요.");
+  if (code.includes("account-exists-with-different-credential"))
+    return t("같은 이메일로 가입한 계정이 있어요. 처음 가입한 방법으로 로그인해주세요.");
   if (code.includes("too-many-requests")) return t("요청이 너무 많아요. 잠시 후 다시 시도해주세요.");
   return error instanceof Error ? error.message : t("로그인을 완료하지 못했어요.");
+}
+
+// \uF8FF 글리프는 Apple 기기에서만 로고로 보여서 SVG로 그린다
+function AppleLogo() {
+  return (
+    <svg className="apple-logo" viewBox="0 0 814 1000" aria-hidden="true">
+      <path fill="currentColor" d="M788 341c-6 4-108 62-108 190 0 148 130 200 134 202-1 3-21 72-69 142-43 62-88 124-156 124s-86-40-165-40c-77 0-104 41-166 41s-106-57-156-127C44 791 0 664 0 543 0 349 126 246 250 246c66 0 121 43 162 43 39 0 101-46 176-46 29 0 131 3 200 98zM555 159c31-37 53-88 53-139 0-7-1-14-2-20-51 2-111 34-147 76-28 32-55 83-55 135 0 8 1 15 2 18 3 1 9 1 14 1 46 0 103-31 135-71z"/>
+    </svg>
+  );
 }
 
 function LoginScreen({
@@ -604,11 +618,11 @@ function LoginScreen({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const googleLogin = async () => {
+  const login = async (signIn: () => Promise<unknown>) => {
     setBusy(true);
     setMessage(null);
     try {
-      await signInWithGoogle();
+      await signIn();
     } catch (error) {
       setMessage(authMessage(error));
     } finally {
@@ -626,7 +640,10 @@ function LoginScreen({
         </div>
       </div>
       <div className="auth-actions firebase-auth-actions">
-        <button className="button button-google" disabled={busy} onClick={googleLogin}>
+        <button className="button button-apple" disabled={busy} onClick={() => login(signInWithApple)}>
+          <AppleLogo />{t("Apple로 계속하기")}
+        </button>
+        <button className="button button-google" disabled={busy} onClick={() => login(signInWithGoogle)}>
           <span className="google-g">G</span>{t("Google로 계속하기")}
         </button>
         {message && <p className="auth-message" role="status">{message}</p>}
@@ -4049,8 +4066,8 @@ export default function Home() {
   };
   const deleteAccount = async () => {
     const currentUser = firebaseAuth.currentUser;
-    if (!currentUser) throw new Error(t("Google 로그인이 필요합니다."));
-    const credential = await reauthenticateWithGoogle(currentUser);
+    if (!currentUser) throw new Error(t("로그인이 필요합니다."));
+    const credential = await reauthenticate(currentUser);
     await requestJson("/api/account", { method: "DELETE" });
     await deleteUser(credential.user);
     setProfile(null);

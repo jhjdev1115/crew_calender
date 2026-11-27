@@ -2,15 +2,19 @@ import { Capacitor } from "@capacitor/core";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
 import {
   GoogleAuthProvider,
+  OAuthProvider,
   reauthenticateWithCredential,
   signInWithCredential,
   signInWithPopup,
   signOut,
+  type AuthCredential,
   type User,
 } from "firebase/auth";
 import { firebaseAuth } from "./firebase-client";
 
 export const isNativeApp = () => Capacitor.isNativePlatform();
+
+type Provider = "google" | "apple";
 
 const getNativeGoogleCredential = async () => {
   const result = await FirebaseAuthentication.signInWithGoogle();
@@ -24,27 +28,47 @@ const getNativeGoogleCredential = async () => {
   return GoogleAuthProvider.credential(idToken ?? null, accessToken ?? null);
 };
 
-export const signInWithGoogle = async () => {
-  if (!isNativeApp()) {
-    return signInWithPopup(firebaseAuth, new GoogleAuthProvider());
-  }
-
-  const credential = await getNativeGoogleCredential();
-  return signInWithCredential(firebaseAuth, credential);
+const getNativeAppleCredential = async () => {
+  const result = await FirebaseAuthentication.signInWithApple();
+  const idToken = result.credential?.idToken;
+  if (!idToken) throw new Error("Apple 로그인 인증 정보를 받지 못했습니다.");
+  // 플러그인이 만든 원본 nonce를 Firebase에 넘겨야 토큰 재사용 공격을 막는다
+  return new OAuthProvider("apple.com").credential({
+    idToken,
+    rawNonce: result.credential?.nonce,
+  });
 };
 
-export const reauthenticateWithGoogle = async (user: User) => {
+const nativeCredential = (provider: Provider): Promise<AuthCredential> =>
+  provider === "apple" ? getNativeAppleCredential() : getNativeGoogleCredential();
+
+const webProvider = (provider: Provider) =>
+  provider === "apple" ? new OAuthProvider("apple.com") : new GoogleAuthProvider();
+
+const signInWith = async (provider: Provider) => {
+  if (!isNativeApp()) return signInWithPopup(firebaseAuth, webProvider(provider));
+  return signInWithCredential(firebaseAuth, await nativeCredential(provider));
+};
+
+export const signInWithGoogle = () => signInWith("google");
+export const signInWithApple = () => signInWith("apple");
+
+// 계정 삭제 전 재인증: 사용자가 가입한 방식(Google/Apple)으로 다시 로그인시킨다
+export const reauthenticate = async (user: User) => {
+  const provider: Provider = user.providerData.some((p) => p.providerId === "apple.com")
+    ? "apple"
+    : "google";
+
   if (!isNativeApp()) {
-    const result = await signInWithPopup(firebaseAuth, new GoogleAuthProvider());
+    const result = await signInWithPopup(firebaseAuth, webProvider(provider));
     if (result.user.uid !== user.uid) {
       await signOut(firebaseAuth);
-      throw new Error("현재 계정과 동일한 Google 계정으로 다시 로그인해주세요.");
+      throw new Error("현재 계정과 동일한 계정으로 다시 로그인해주세요.");
     }
     return result;
   }
 
-  const credential = await getNativeGoogleCredential();
-  return reauthenticateWithCredential(user, credential);
+  return reauthenticateWithCredential(user, await nativeCredential(provider));
 };
 
 export const signOutEverywhere = async () => {
