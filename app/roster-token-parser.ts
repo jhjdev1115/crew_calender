@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { airportLocalDateTimeToDate } from "./airport-timezones";
 
 export type LocalRosterItem = {
@@ -251,7 +252,7 @@ export function analyzeRosterTokens(tokens: PdfToken[]): LocalRosterAnalysis {
   );
 
   if (!unique.length) {
-    throw new Error("이 카타르 로스터에서 비행·휴무·교육 일정을 찾지 못했어요.");
+    throw new Error(t("이 카타르 로스터에서 비행·휴무·교육 일정을 찾지 못했어요."));
   }
 
   const dates = unique.map((item) => item.startDate || item.startAt.slice(0, 10));
@@ -260,10 +261,10 @@ export function analyzeRosterTokens(tokens: PdfToken[]): LocalRosterAnalysis {
     { flight: 0, off: 0, training: 0 },
   );
   return {
-    summary: `비행 ${counts.flight}개 · 휴무 ${counts.off}개 · 교육 ${counts.training}개`,
+    summary: t("비행 {0}개 · 휴무 {1}개 · 교육 {2}개", counts.flight, counts.off, counts.training),
     periodStart: dates[0],
     periodEnd: dates[dates.length - 1],
-    timezoneNote: "PDF 원본은 기기 안에서만 읽었으며 날짜·편명·출도착 공항·현지 시각만 추출했어요.",
+    timezoneNote: t("PDF 원본은 기기 안에서만 읽었으며 날짜·편명·출도착 공항·현지 시각만 추출했어요."),
     items: unique,
   };
 }

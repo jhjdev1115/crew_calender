@@ -274,7 +274,7 @@ test("offers anonymous crew-written city reviews with reporting", async () => {
 
   assert.match(page, /function Community/);
   assert.match(page, /function CityReviews/);
-  assert.match(page, /tab\("community", "community", "후기"\)/);
+  assert.match(page, /tab\("community", "community", t\("후기"\)\)/);
   assert.match(cities, /code: "DOH", city: "도하", country: "카타르", continent: "아시아"/);
   assert.match(page, /continents\.map/);
   // 후기 작성은 로스터로 인증된 승무원만. 같은 로스터는 먼저 등록한 계정만 인증된다.
@@ -288,4 +288,21 @@ test("offers anonymous crew-written city reviews with reporting", async () => {
   // 익명: 응답 SELECT 절에 작성자 식별 컬럼을 그대로 내보내지 않는다
   assert.doesNotMatch(reviewsRoute, /SELECT r\.\*|r\.user_id,|display_name/);
   assert.match(accountRoute, /DELETE FROM city_reviews WHERE user_id = \?/);
+});
+
+test("offers Korean and English with every screen string translated", async () => {
+  const [page, i18n, dictionary] = await Promise.all(
+    ["../app/page.tsx", "../app/i18n.ts", "../app/i18n-en.ts"].map((path) =>
+      readFile(new URL(path, import.meta.url), "utf8"),
+    ),
+  );
+  assert.match(page, /setLang\("en"\)/);
+  assert.match(i18n, /window\.location\.reload\(\)/);
+  // 화면에 쓰는 한국어 문구는 모두 영어 사전에 있어야 한다
+  const keys = [...page.matchAll(/\bt\(("(?:[^"\\]|\\.)*")/g)]
+    .map((match) => match[1])
+    .filter((key) => /[가-힣]/.test(key));
+  assert.ok(keys.length > 400);
+  const missing = [...new Set(keys)].filter((key) => !dictionary.includes(`  ${key}: `));
+  assert.deepEqual(missing, []);
 });

@@ -16,6 +16,7 @@ import {
 } from "firebase/auth";
 import { airportLocalDateTimeToDate } from "./airport-timezones";
 import { cities, cityByCode, continents, type Continent } from "./cities";
+import { lang, locale, setLang, t } from "./i18n";
 import { firebaseAuth } from "./firebase-client";
 import {
   loadProPackages,
@@ -181,13 +182,13 @@ type RosterItem = DutyPayload & {
 type RosterAnalysis = LocalRosterAnalysis;
 
 const dutyLabels: Record<DutyType, string> = {
-  flight: "비행",
-  standby: "대기",
-  off: "휴무",
-  layover: "체류",
-  training: "교육",
-  leave: "연차",
-  custom: "기타",
+  flight: t("비행"),
+  standby: t("대기"),
+  off: t("휴무"),
+  layover: t("체류"),
+  training: t("교육"),
+  leave: t("연차"),
+  custom: t("기타"),
 };
 const defaultNotifications: NotificationState = {
   all: true,
@@ -223,7 +224,8 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const data = (await response.json()) as T & { error?: string };
   if (!response.ok)
     throw new ApiRequestError(
-      data.error || "요청을 처리하지 못했어요.",
+      // 서버 오류 문구는 한국어로 온다. 사전에 있으면 옮긴다.
+      t(data.error || "요청을 처리하지 못했어요."),
       response.status,
     );
   return data;
@@ -243,11 +245,11 @@ function monthKey(date = new Date()) {
 }
 function formatMonth(value: string) {
   const [y, m] = value.split("-").map(Number);
-  return `${y}년 ${m}월`;
+  return t("{0}년 {1}월", y, m);
 }
 function formatKoreanDate(value: string) {
   const d = new Date(`${value}T12:00:00`);
-  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${["일", "월", "화", "수", "목", "금", "토"][d.getDay()]}요일`;
+  return t("{0}월 {1}일 {2}요일", d.getMonth() + 1, d.getDate(), [t("일"), t("월"), t("화"), t("수"), t("목"), t("금"), t("토")][d.getDay()]);
 }
 function dutyStart(duty: Duty) {
   return duty.start_date ?? duty.start_at?.slice(0, 10) ?? "";
@@ -267,8 +269,8 @@ function dutiesOnDate(duties: Duty[], date: string) {
 }
 function dutyLabel(duty: Duty) {
   if (duty.type === "flight")
-    return `비행${duty.flight_no ? ` ${duty.flight_no}` : ""} ${duty.dep_airport ?? "출발"} → ${duty.arr_airport ?? "도착"}`;
-  if (duty.type === "layover") return `체류 ${duty.layover_city ?? ""}`.trim();
+    return t("비행{0} {1} → {2}", duty.flight_no ? ` ${duty.flight_no}` : "", duty.dep_airport ?? t("출발"), duty.arr_airport ?? t("도착"));
+  if (duty.type === "layover") return t("체류 {0}", duty.layover_city ?? "").trim();
   return typeLabel(duty);
 }
 // 직접 입력한 일정은 사용자가 적은 이름으로 보여준다
@@ -300,14 +302,14 @@ function flightDurationMinutes(duty: Duty) {
 function formatFlightMinutes(minutes: number) {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  if (!hours) return `${rest}분`;
-  return rest ? `${hours}시간 ${rest}분` : `${hours}시간`;
+  if (!hours) return t("{0}분", rest);
+  return rest ? t("{0}시간 {1}분", hours, rest) : t("{0}시간", hours);
 }
 function formatShortDateTime(value: string | null) {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value.replace("T", " ");
-  return `${date.getMonth() + 1}월 ${date.getDate()}일 ${date.getHours() < 12 ? "오전" : "오후"} ${date.getHours() % 12 || 12}:${String(date.getMinutes()).padStart(2, "0")}`;
+  return t("{0}월 {1}일 {2} {3}:{4}", date.getMonth() + 1, date.getDate(), date.getHours() < 12 ? t("오전") : t("오후"), date.getHours() % 12 || 12, String(date.getMinutes()).padStart(2, "0"));
 }
 function formatKoreanTime(
   value: string | null,
@@ -316,7 +318,7 @@ function formatKoreanTime(
 ) {
   const date = airportLocalDateTimeToDate(value, airport, fallbackTimeZone);
   if (!date) return "";
-  return new Intl.DateTimeFormat("ko-KR", {
+  return new Intl.DateTimeFormat(locale, {
     timeZone: "Asia/Seoul",
     month: "numeric",
     day: "numeric",
@@ -349,9 +351,9 @@ function formatLocalFlightRange(duty: Duty) {
     ? duty.end_at?.slice(11, 16) ?? ""
     : duty.end_at?.replace("T", " ") ?? "";
   if (!start) return "";
-  const departure = `${duty.dep_airport ?? "출발지"} 현지 ${start}`;
+  const departure = t("{0} 현지 {1}", duty.dep_airport ?? t("출발지"), start);
   return end
-    ? `${departure} → ${duty.arr_airport ?? "도착지"} 현지 ${end}`
+    ? t("{0} → {1} 현지 {2}", departure, duty.arr_airport ?? t("도착지"), end)
     : departure;
 }
 
@@ -411,7 +413,7 @@ function TopBar({
       <button
         className="icon-button"
         onClick={onBack}
-        aria-label={close ? "닫기" : "뒤로 가기"}
+        aria-label={close ? t("닫기") : t("뒤로 가기")}
       >
         {close ? "×" : "‹"}
       </button>
@@ -466,7 +468,7 @@ function AppHeader({ go }: { go: (screen: Screen) => void }) {
   return (
     <header className="app-header">
       <Logo compact />
-      <button onClick={() => go("settings")} aria-label="설정">
+      <button onClick={() => go("settings")} aria-label={t("설정")}>
         <NavIcon name="settings" />
       </button>
     </header>
@@ -492,28 +494,29 @@ function BottomNav({
     </button>
   );
   return (
-    <nav className="bottom-nav" aria-label="주요 메뉴">
-      {tab("home", "home", "홈")}
-      {tab("calendar", "calendar", "캘린더")}
+    <nav className="bottom-nav" aria-label={t("주요 메뉴")}>
+      {tab("home", "home", t("홈"))}
+      {tab("calendar", "calendar", t("캘린더"))}
       <button
         className="nav-add"
         onClick={() => go("duty")}
-        aria-label={role === "crew" ? "일정 추가" : "내 휴무 추가"}
+        aria-label={role === "crew" ? t("일정 추가") : t("내 휴무 추가")}
       >
         <NavIcon name="add" />
       </button>
-      {tab("community", "community", "후기")}
-      {tab("link", "friends", "친구")}
+      {tab("community", "community", t("후기"))}
+      {tab("link", "friends", t("친구"))}
     </nav>
   );
 }
 
-function LoadingScreen() {
+// 서버는 언어를 몰라서, 문구는 브라우저에서 그리기 시작한 뒤에 넣는다
+function LoadingScreen({ showText }: { showText: boolean }) {
   return (
     <main className="screen loading-screen">
       <Logo />
       <div className="loading-orbit" />
-      <strong>내 일정을 안전하게 불러오는 중</strong>
+      <strong>{showText ? t("내 일정을 안전하게 불러오는 중") : ""}</strong>
     </main>
   );
 }
@@ -522,7 +525,7 @@ function Onboarding({
   onContinue,
   onTerms,
   onPrivacy,
-  buttonLabel = "CrewSync 시작하기",
+  buttonLabel = t("CrewSync 시작하기"),
 }: {
   onContinue: () => void;
   onTerms?: () => void;
@@ -535,13 +538,13 @@ function Onboarding({
         <Logo />
         <div className="hero-copy">
           <h1>
-            서로의 일정을,
-            <br />더 쉽게
+            {t("서로의 일정을,")}
+            <br />{t("더 쉽게")}
           </h1>
           <p>
-            승무원 스케줄을 안전하게 공유하고
+            {t("승무원 스케줄을 안전하게 공유하고")}
             <br />
-            같은 날짜의 휴무를 한눈에 확인하세요
+            {t("같은 날짜의 휴무를 한눈에 확인하세요")}
           </p>
         </div>
         <div className="sync-illustration" aria-hidden="true">
@@ -569,8 +572,8 @@ function Onboarding({
           {buttonLabel}
         </button>
         <p className="legal">
-          계속하면 <button type="button" onClick={onTerms}>이용약관</button> 및{" "}
-          <button type="button" onClick={onPrivacy}>개인정보처리방침</button>에 동의하게 됩니다.
+          {t("계속하면")} <button type="button" onClick={onTerms}>{t("이용약관")}</button> {t("및")}{" "}
+          <button type="button" onClick={onPrivacy}>{t("개인정보처리방침")}</button>{t("에 동의하게 됩니다.")}
         </p>
       </div>
     </main>
@@ -582,13 +585,13 @@ function authMessage(error: unknown) {
     typeof error === "object" && error && "code" in error
       ? String(error.code)
       : "";
-  if (code.includes("invalid-credential")) return "이메일 또는 비밀번호를 확인해주세요.";
-  if (code.includes("email-already-in-use")) return "이미 가입된 이메일이에요.";
-  if (code.includes("weak-password")) return "비밀번호는 6자 이상으로 입력해주세요.";
-  if (code.includes("invalid-email")) return "이메일 형식을 확인해주세요.";
-  if (code.includes("popup-closed")) return "Google 로그인이 취소됐어요.";
-  if (code.includes("too-many-requests")) return "요청이 너무 많아요. 잠시 후 다시 시도해주세요.";
-  return error instanceof Error ? error.message : "로그인을 완료하지 못했어요.";
+  if (code.includes("invalid-credential")) return t("이메일 또는 비밀번호를 확인해주세요.");
+  if (code.includes("email-already-in-use")) return t("이미 가입된 이메일이에요.");
+  if (code.includes("weak-password")) return t("비밀번호는 6자 이상으로 입력해주세요.");
+  if (code.includes("invalid-email")) return t("이메일 형식을 확인해주세요.");
+  if (code.includes("popup-closed")) return t("Google 로그인이 취소됐어요.");
+  if (code.includes("too-many-requests")) return t("요청이 너무 많아요. 잠시 후 다시 시도해주세요.");
+  return error instanceof Error ? error.message : t("로그인을 완료하지 못했어요.");
 }
 
 function LoginScreen({
@@ -618,18 +621,18 @@ function LoginScreen({
       <div className="onboarding-inner">
         <Logo />
         <div className="hero-copy login-copy">
-          <h1>서로의 일정을,<br />더 쉽게</h1>
-          <p>안전하게 로그인하고 CrewSync를 시작하세요</p>
+          <h1>{t("서로의 일정을,")}<br />{t("더 쉽게")}</h1>
+          <p>{t("안전하게 로그인하고 CrewSync를 시작하세요")}</p>
         </div>
       </div>
       <div className="auth-actions firebase-auth-actions">
         <button className="button button-google" disabled={busy} onClick={googleLogin}>
-          <span className="google-g">G</span>Google로 계속하기
+          <span className="google-g">G</span>{t("Google로 계속하기")}
         </button>
         {message && <p className="auth-message" role="status">{message}</p>}
         <p className="legal">
-          계속하면 <button type="button" onClick={onTerms}>이용약관</button> 및{" "}
-          <button type="button" onClick={onPrivacy}>개인정보처리방침</button>에 동의하게 됩니다.
+          {t("계속하면")} <button type="button" onClick={onTerms}>{t("이용약관")}</button> {t("및")}{" "}
+          <button type="button" onClick={onPrivacy}>{t("개인정보처리방침")}</button>{t("에 동의하게 됩니다.")}
         </p>
       </div>
     </main>
@@ -652,8 +655,8 @@ function RoleSelection({
       <TopBar title="" onBack={back} />
       <section className="screen-body role-body">
         <div className="page-intro">
-          <h1>어떻게 사용하시나요?</h1>
-          <p>역할에 따라 필요한 기능만 보여드릴게요</p>
+          <h1>{t("어떻게 사용하시나요?")}</h1>
+          <p>{t("역할에 따라 필요한 기능만 보여드릴게요")}</p>
         </div>
         {(["crew", "partner"] as Role[]).map((item) => (
           <button
@@ -662,37 +665,37 @@ function RoleSelection({
             onClick={() => setRole(item)}
           >
             <span className="role-copy">
-              <strong>{item === "crew" ? "승무원" : "친구"}</strong>
+              <strong>{item === "crew" ? t("승무원") : t("친구")}</strong>
               <span>
                 {item === "crew" ? (
                   <>
-                    내 로스터를 등록하고
+                    {t("내 로스터를 등록하고")}
                     <br />
-                    친구들과 안전하게 공유해요
+                    {t("친구들과 안전하게 공유해요")}
                   </>
                 ) : (
                   <>
-                    상대의 공유 일정과
+                    {t("상대의 공유 일정과")}
                     <br />
-                    같은 날짜 휴무를 확인해요
+                    {t("같은 날짜 휴무를 확인해요")}
                   </>
                 )}
               </span>
               <span className="role-tags">
-                <em>{item === "crew" ? "전체 일정 관리" : "공유 일정 보기"}</em>
-                <em>{item === "crew" ? "초대 코드 생성" : "내 휴무 등록"}</em>
+                <em>{item === "crew" ? t("전체 일정 관리") : t("공유 일정 보기")}</em>
+                <em>{item === "crew" ? t("초대 코드 생성") : t("내 휴무 등록")}</em>
               </span>
             </span>
             {role === item && <span className="check-badge">✓</span>}
           </button>
         ))}
         <p className="info-line">
-          ⓘ 일정과 연동이 없을 때 한 번 변경할 수 있어요
+          {t("ⓘ 일정과 연동이 없을 때 한 번 변경할 수 있어요")}
         </p>
       </section>
       <div className="sticky-action">
         <button className="button button-primary" onClick={next}>
-          다음
+          {t("다음")}
         </button>
       </div>
     </main>
@@ -713,7 +716,7 @@ function ProfileSetup({
   back: () => void;
 }) {
   const [name, setName] = useState(
-    initialName || (role === "crew" ? "지원" : "민수"),
+    initialName || (role === "crew" ? t("지원") : t("민수")),
   );
   const [saving, setSaving] = useState(false);
   const [code, setCode] = useState("");
@@ -728,18 +731,18 @@ function ProfileSetup({
   };
   return (
     <main className="screen form-screen">
-      <TopBar title="프로필 설정" onBack={back} />
+      <TopBar title={t("프로필 설정")} onBack={back} />
       <section className="screen-body profile-body">
         <div className="page-intro">
-          <h1>기본 정보를 알려주세요</h1>
-          <p>일정과 알림을 정확하게 보여드릴게요</p>
+          <h1>{t("기본 정보를 알려주세요")}</h1>
+          <p>{t("일정과 알림을 정확하게 보여드릴게요")}</p>
         </div>
         <div className="profile-picker">
           <div className="avatar avatar-large">{name.slice(0, 1)}</div>
-          <span>내 프로필</span>
+          <span>{t("내 프로필")}</span>
         </div>
         <label className="field-label">
-          표시 이름
+          {t("표시 이름")}
           <input
             value={name}
             maxLength={20}
@@ -748,37 +751,37 @@ function ProfileSetup({
         </label>
         {needsCode && (
           <label className="field-label">
-            승무원 초대 코드
+            {t("승무원 초대 코드")}
             <input
               value={code}
               maxLength={9}
               autoCapitalize="characters"
               onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="승무원 친구에게 받은 코드 8자리"
+              placeholder={t("승무원 친구에게 받은 코드 8자리")}
             />
           </label>
         )}
         {role === "crew" && (
           <>
             <label className="field-label">
-              항공사
+              {t("항공사")}
               <input value="Qatar Airways · QR" readOnly />
             </label>
             <label className="field-label">
-              베이스 공항
+              {t("베이스 공항")}
               <input value="Doha · DOH" readOnly />
             </label>
           </>
         )}
         <label className="field-label">
-          일정 기준 시간대
+          {t("일정 기준 시간대")}
           <button className="select-field">
             {timezone} · {role === "crew" ? "UTC+3" : "UTC+9"}
             <span>›</span>
           </button>
         </label>
         <div className="info-box">
-          ⓘ 시간대는 비행 시각과 같은 날짜 휴무를 계산할 때 사용해요
+          {t("ⓘ 시간대는 비행 시각과 같은 날짜 휴무를 계산할 때 사용해요")}
         </div>
       </section>
       <div className="sticky-action">
@@ -787,7 +790,7 @@ function ProfileSetup({
           disabled={!name.trim() || saving || (needsCode && !code.trim())}
           onClick={submit}
         >
-          {saving ? "저장 중…" : "시작하기"}
+          {saving ? t("저장 중…") : t("시작하기")}
         </button>
       </div>
     </main>
@@ -861,32 +864,32 @@ function NextDutyHome({
         >
           <span>
             {role === "partner" && friend
-              ? `${friend.display_name}님의 다음 출근`
-              : "다음 출근"}
+              ? t("{0}님의 다음 출근", friend.display_name)
+              : t("다음 출근")}
           </span>
           {next ? (
             <>
               <strong>
-                {daysLeft === 0 ? "오늘" : daysLeft === 1 ? "내일" : `D-${daysLeft}`}
+                {daysLeft === 0 ? t("오늘") : daysLeft === 1 ? t("내일") : `D-${daysLeft}`}
               </strong>
               <b>{dutyLabel(next)}</b>
               <small>{formatKoreanDate(dutyStart(next))}</small>
               <small>{time(next)}</small>
               {next.type === "flight" && formatKoreanFlightRange(next) && (
-                <small>한국 시간 · {formatKoreanFlightRange(next)}</small>
+                <small>{t("한국 시간 · {0}", formatKoreanFlightRange(next))}</small>
               )}
             </>
           ) : (
             <small>
               {loading
-                ? "일정을 동기화하는 중이에요"
-                : "이번 달 남은 출근 일정이 없어요."}
+                ? t("일정을 동기화하는 중이에요")
+                : t("이번 달 남은 출근 일정이 없어요.")}
             </small>
           )}
         </button>
         {upcoming.length > 1 && (
-          <section className="agenda" aria-label="그다음 일정">
-            <h2>그다음 일정</h2>
+          <section className="agenda" aria-label={t("그다음 일정")}>
+            <h2>{t("그다음 일정")}</h2>
             <ul>
               {upcoming.slice(1, 4).map((duty) => (
                 <li className="agenda-row" key={duty.id}>
@@ -904,17 +907,17 @@ function NextDutyHome({
         )}
         {friend && (
           <button className="flight-line" onClick={() => go("link")}>
-            <span>{friend.display_name}님과 다음 같이 쉬는 날</span>
-            <b>{nextShared ? formatKoreanDate(nextShared) : "이번 달 없음"}</b>
+            <span>{t("{0}님과 다음 같이 쉬는 날", friend.display_name)}</span>
+            <b>{nextShared ? formatKoreanDate(nextShared) : t("이번 달 없음")}</b>
           </button>
         )}
         <button className="flight-line" onClick={() => go("duty")}>
-          <span>{role === "crew" ? "비행·일정 직접 등록" : "내 휴무 등록"}</span>
+          <span>{role === "crew" ? t("비행·일정 직접 등록") : t("내 휴무 등록")}</span>
           <b>›</b>
         </button>
         {role === "crew" && (
           <button className="flight-line" onClick={() => go("roster")}>
-            <span>로스터 PDF로 한 번에 등록</span>
+            <span>{t("로스터 PDF로 한 번에 등록")}</span>
             <b>›</b>
           </button>
         )}
@@ -1002,7 +1005,7 @@ function logbookStats(data: Logbook, base: string | null) {
   };
 }
 const cityName = (code?: string | null) =>
-  code ? (cityByCode.get(code)?.city ?? code) : "–";
+  code ? t(cityByCode.get(code)?.city ?? code) : "–";
 
 function FlightLog({
   baseAirport,
@@ -1026,7 +1029,7 @@ function FlightLog({
         if (mounted) setData({ ...result, now: Date.now() });
       })
       .catch(() => {
-        if (mounted) notify("비행 기록을 불러오지 못했어요.");
+        if (mounted) notify(t("비행 기록을 불러오지 못했어요."));
       });
     return () => {
       mounted = false;
@@ -1041,24 +1044,24 @@ function FlightLog({
   const lock = (title: string) => (
     <div className="log-lock">
       <strong>{title}</strong>
-      <p>쌓아둔 기록 전체와 통계를 볼 수 있어요.</p>
+      <p>{t("쌓아둔 기록 전체와 통계를 볼 수 있어요.")}</p>
       <button className="button button-primary" onClick={() => go("pro")}>
-        Pro 시작하기
+        {t("Pro 시작하기")}
       </button>
     </div>
   );
   return (
     <main className="screen form-screen">
-      <TopBar title="비행 기록" onBack={back} />
+      <TopBar title={t("비행 기록")} onBack={back} />
       <section className="screen-body review-body">
         {!locked && (
           <div className="month-toolbar">
-            <button aria-label="이전 해" onClick={() => setYear(year - 1)}>
+            <button aria-label={t("이전 해")} onClick={() => setYear(year - 1)}>
               ‹
             </button>
-            <h2>{year}년</h2>
+            <h2>{t("{0}년", year)}</h2>
             <button
-              aria-label="다음 해"
+              aria-label={t("다음 해")}
               disabled={year >= thisYear}
               onClick={() => setYear(year + 1)}
             >
@@ -1075,19 +1078,19 @@ function FlightLog({
               className={tab === item ? "active" : ""}
               onClick={() => setTab(item)}
             >
-              {item === "stats" ? "통계" : "로그북"}
+              {item === "stats" ? t("통계") : t("로그북")}
             </button>
           ))}
         </div>
         {!stats ? (
-          <p className="agenda-empty">비행 기록을 불러오는 중이에요</p>
+          <p className="agenda-empty">{t("비행 기록을 불러오는 중이에요")}</p>
         ) : tab === "stats" ? (
           locked ? (
-            lock("비행 통계는 Pro에서")
+            lock(t("비행 통계는 Pro에서"))
           ) : (
             <>
               <div className="next-duty log-total">
-                <span>{year}년 총 비행시간</span>
+                <span>{t("{0}년 총 비행시간", year)}</span>
                 <strong>{formatFlightMinutes(stats.minutes)}</strong>
                 <div className="log-bars" aria-hidden="true">
                   {stats.monthly.map((value, index) => (
@@ -1095,17 +1098,17 @@ function FlightLog({
                   ))}
                 </div>
                 <small>
-                  <span>1월</span>
-                  <span>6월</span>
-                  <span>12월</span>
+                  <span>{t("1월")}</span>
+                  <span>{t("6월")}</span>
+                  <span>{t("12월")}</span>
                 </small>
               </div>
               <dl className="log-grid">
                 {[
-                  ["비행 구간", stats.legs],
-                  ["방문 도시", stats.cities],
-                  ["방문 국가", stats.countries],
-                  ["레이오버", `${stats.layoverDays}일`],
+                  [t("비행 구간"), stats.legs],
+                  [t("방문 도시"), stats.cities],
+                  [t("방문 국가"), stats.countries],
+                  [t("레이오버"), t("{0}일", stats.layoverDays)],
                 ].map(([label, value]) => (
                   <div key={label}>
                     <dt>{label}</dt>
@@ -1115,35 +1118,33 @@ function FlightLog({
               </dl>
               {stats.top.length > 0 && (
                 <section className="agenda log-top">
-                  <h2>자주 간 곳</h2>
+                  <h2>{t("자주 간 곳")}</h2>
                   {stats.top.map(([code, count]) => (
                     <p key={code}>
                       <span>
                         {cityName(code)} {code}
                       </span>
-                      <em>{count}회</em>
+                      <em>{t("{0}회", count)}</em>
                       <i style={{ width: `${(count / stats.top[0][1]) * 100}%` }} />
                     </p>
                   ))}
                 </section>
               )}
               <p className="log-note">
-                등록한 일정으로 계산한 값이라 공식 비행 기록과 다를 수 있어요.
+                {t("등록한 일정으로 계산한 값이라 공식 비행 기록과 다를 수 있어요.")}
               </p>
             </>
           )
         ) : (
           <>
             {stats.months.length === 0 && (
-              <p className="agenda-empty">아직 끝난 비행이 없어요.</p>
+              <p className="agenda-empty">{t("아직 끝난 비행이 없어요.")}</p>
             )}
             {stats.months.map(([key, group]) => (
               <section className="agenda log-month" key={key}>
                 <h2>
-                  {Number(key.slice(5))}월
-                  <span>
-                    {group.flights.length}구간 · {formatFlightMinutes(group.minutes)}
-                  </span>
+                  {t("{0}월", Number(key.slice(5)))}
+                  <span>{t("{0}구간 · {1}", group.flights.length, formatFlightMinutes(group.minutes))}</span>
                 </h2>
                 <ul>
                   {group.flights.map((flight) => (
@@ -1164,7 +1165,7 @@ function FlightLog({
                 </ul>
               </section>
             ))}
-            {locked && lock("이전 기록은 Pro에서")}
+            {locked && lock(t("이전 기록은 Pro에서"))}
           </>
         )}
       </section>
@@ -1192,7 +1193,7 @@ function Community({
         if (mounted) setSummary(new Map(data.cities.map((item) => [item.airport, item])));
       })
       .catch(() => {
-        if (mounted) notify("후기를 불러오지 못했어요.");
+        if (mounted) notify(t("후기를 불러오지 못했어요."));
       });
     return () => {
       mounted = false;
@@ -1202,7 +1203,7 @@ function Community({
   // 검색 중에는 대륙과 상관없이 전체에서 찾는다
   const shown = cities.filter((item) =>
     word
-      ? `${item.city} ${item.country} ${item.code}`.toLowerCase().includes(word)
+      ? `${item.city} ${item.country} ${t(item.city)} ${t(item.country)} ${item.code}`.toLowerCase().includes(word)
       : item.continent === continent,
   );
   const countries = [...new Set(shown.map((item) => item.country))];
@@ -1211,17 +1212,17 @@ function Community({
       <section className="calendar-content">
         <AppHeader go={go} />
         <div className="month-toolbar">
-          <h1>체류지 후기</h1>
+          <h1>{t("체류지 후기")}</h1>
         </div>
         <input
           className="city-search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="도시, 나라, 공항 코드"
-          aria-label="도시 검색"
+          placeholder={t("도시, 나라, 공항 코드")}
+          aria-label={t("도시 검색")}
         />
         {!word && (
-          <div className="continent-tabs" role="tablist" aria-label="대륙">
+          <div className="continent-tabs" role="tablist" aria-label={t("대륙")}>
             {continents.map((item) => (
               <button
                 key={item}
@@ -1230,14 +1231,14 @@ function Community({
                 className={item === continent ? "active" : ""}
                 onClick={() => setContinent(item)}
               >
-                {item}
+                {t(item)}
               </button>
             ))}
           </div>
         )}
         {countries.map((country) => (
           <section className="settings-section" key={country}>
-            <h2>{country}</h2>
+            <h2>{t(country)}</h2>
             <div className="settings-list">
               {shown
                 .filter((item) => item.country === country)
@@ -1246,10 +1247,10 @@ function Community({
                   return (
                     <button key={item.code} onClick={() => openCity(item.code)}>
                       <strong>
-                        {item.city} <small>{item.code}</small>
+                        {t(item.city)} <small>{item.code}</small>
                       </strong>
                       <em>
-                        {stat ? `★ ${stat.average.toFixed(1)} · ${stat.count}개` : "첫 후기 대기 중"}
+                        {stat ? t("★ {0} · {1}개", stat.average.toFixed(1), stat.count) : t("첫 후기 대기 중")}
                       </em>
                       <b>›</b>
                     </button>
@@ -1258,7 +1259,7 @@ function Community({
             </div>
           </section>
         ))}
-        {countries.length === 0 && <p className="agenda-empty">검색된 도시가 없어요.</p>}
+        {countries.length === 0 && <p className="agenda-empty">{t("검색된 도시가 없어요.")}</p>}
       </section>
       <BottomNav active="community" go={go} role={role} />
     </main>
@@ -1298,7 +1299,7 @@ function CityReviews({
         }
       })
       .catch(() => {
-        if (mounted) notify("후기를 불러오지 못했어요.");
+        if (mounted) notify(t("후기를 불러오지 못했어요."));
       });
     return () => {
       mounted = false;
@@ -1311,7 +1312,7 @@ function CityReviews({
       setReviews((await fetchReviews(code)).reviews);
       notify(done);
     } catch (error) {
-      notify(error instanceof Error ? error.message : "요청을 처리하지 못했어요.");
+      notify(error instanceof Error ? error.message : t("요청을 처리하지 못했어요."));
     } finally {
       setBusy(false);
     }
@@ -1322,31 +1323,31 @@ function CityReviews({
     : 0;
   return (
     <main className="screen form-screen">
-      <TopBar title={city ? `${city.city} 후기` : "후기"} onBack={back} />
+      <TopBar title={city ? t("{0} 후기", t(city.city)) : t("후기")} onBack={back} />
       <section className="screen-body review-body">
         <div className="next-duty review-summary">
           <span>
-            {city?.country} · {code}
+            {t(city?.country ?? "")} · {code}
           </span>
           <strong>{reviews?.length ? `★ ${average.toFixed(1)}` : "–"}</strong>
           <small>
             {reviews === null
-              ? "후기를 불러오는 중이에요"
+              ? t("후기를 불러오는 중이에요")
               : reviews.length
-                ? `후기 ${reviews.length}개 · 모든 후기는 익명이에요`
-                : "아직 후기가 없어요. 첫 후기를 남겨보세요."}
+                ? t("후기 {0}개 · 모든 후기는 익명이에요", reviews.length)
+                : t("아직 후기가 없어요. 첫 후기를 남겨보세요.")}
           </small>
         </div>
         {canWrite ? (
           <section className="agenda review-form">
-            <h2>{mine ? "내 후기 고치기" : "후기 쓰기"}</h2>
-            <div role="radiogroup" aria-label="별점">
+            <h2>{mine ? t("내 후기 고치기") : t("후기 쓰기")}</h2>
+            <div role="radiogroup" aria-label={t("별점")}>
               {[1, 2, 3, 4, 5].map((value) => (
                 <button
                   key={value}
                   role="radio"
                   aria-checked={rating === value}
-                  aria-label={`${value}점`}
+                  aria-label={t("{0}점", value)}
                   className={value <= rating ? "on" : ""}
                   onClick={() => setRating(value)}
                 >
@@ -1358,8 +1359,8 @@ function CityReviews({
               value={text}
               maxLength={1000}
               onChange={(event) => setText(event.target.value)}
-              placeholder="호텔, 교통, 먹거리, 치안처럼 다음 승무원에게 도움이 될 이야기를 적어주세요. 이름은 표시되지 않아요."
-              aria-label="후기 내용"
+              placeholder={t("호텔, 교통, 먹거리, 치안처럼 다음 승무원에게 도움이 될 이야기를 적어주세요. 이름은 표시되지 않아요.")}
+              aria-label={t("후기 내용")}
             />
             <button
               className="button button-primary"
@@ -1371,65 +1372,65 @@ function CityReviews({
                       method: "POST",
                       body: JSON.stringify({ airport: code, rating, body: text }),
                     }),
-                  "후기를 저장했어요.",
+                  t("후기를 저장했어요."),
                 )
               }
             >
-              {mine ? "후기 고치기" : "익명으로 등록"}
+              {mine ? t("후기 고치기") : t("익명으로 등록")}
             </button>
           </section>
         ) : role === "crew" && reviews ? (
           <div className="log-lock">
-            <strong>승무원 인증이 필요해요</strong>
-            <p>내 로스터 PDF를 한 번 등록하면 후기를 쓸 수 있어요.</p>
+            <strong>{t("승무원 인증이 필요해요")}</strong>
+            <p>{t("내 로스터 PDF를 한 번 등록하면 후기를 쓸 수 있어요.")}</p>
             <button className="button button-primary" onClick={goRoster}>
-              로스터 PDF 등록
+              {t("로스터 PDF 등록")}
             </button>
           </div>
         ) : (
           role !== "crew" && (
-            <p className="agenda-empty">후기는 승무원 계정만 쓸 수 있어요.</p>
+            <p className="agenda-empty">{t("후기는 승무원 계정만 쓸 수 있어요.")}</p>
           )
         )}
         {reviews?.map((item) => (
           <article className="agenda review-card" key={item.id}>
             <h2>
               <span>{stars(item.rating)}</span>
-              {new Date(item.createdAt).toLocaleDateString("ko-KR")}
-              {item.mine && <em className="event-flight">내 후기</em>}
+              {new Date(item.createdAt).toLocaleDateString(locale)}
+              {item.mine && <em className="event-flight">{t("내 후기")}</em>}
             </h2>
             <p>{item.body}</p>
             {item.mine ? (
               <button
                 disabled={busy}
                 onClick={() => {
-                  if (!window.confirm("내 후기를 삭제할까요?")) return;
+                  if (!window.confirm(t("내 후기를 삭제할까요?"))) return;
                   setRating(0);
                   setText("");
                   void act(
                     () => requestJson(`/api/reviews?id=${item.id}`, { method: "DELETE" }),
-                    "후기를 삭제했어요.",
+                    t("후기를 삭제했어요."),
                   );
                 }}
               >
-                삭제
+                {t("삭제")}
               </button>
             ) : (
               <button
                 disabled={busy}
                 onClick={() => {
-                  if (!window.confirm("이 후기를 신고할까요? 신고한 후기는 내게 보이지 않아요.")) return;
+                  if (!window.confirm(t("이 후기를 신고할까요? 신고한 후기는 내게 보이지 않아요."))) return;
                   void act(
                     () =>
                       requestJson("/api/reviews", {
                         method: "POST",
                         body: JSON.stringify({ action: "report", id: item.id }),
                       }),
-                    "신고했어요.",
+                    t("신고했어요."),
                   );
                 }}
               >
-                신고
+                {t("신고")}
               </button>
             )}
           </article>
@@ -1498,7 +1499,7 @@ function CalendarHome({
         : [],
     [partner.friendDuties, primaryFriend],
   );
-  const partnerName = primaryFriend?.display_name ?? "친구";
+  const partnerName = primaryFriend?.display_name ?? t("친구");
   const flightStats = useMemo(() => {
     const trackedDuties = role === "crew" ? duties : primaryFriendDuties;
     const today = todayKey();
@@ -1527,19 +1528,19 @@ function CalendarHome({
       <span>
         <strong>{dutyLabel(duty)}</strong>
         <small>
-          {own ? "나" : partnerName} ·{" "}
+          {own ? t("나") : partnerName} ·{" "}
           {duty.type === "flight"
             ? formatLocalFlightRange(duty)
             : formatDutyRange(duty)}
         </small>
         {duty.type === "flight" && formatKoreanFlightRange(duty) && (
-          <small>한국 시간 · {formatKoreanFlightRange(duty)}</small>
+          <small>{t("한국 시간 · {0}", formatKoreanFlightRange(duty))}</small>
         )}
         {own && duty.note && <small>{duty.note}</small>}
       </span>
       {own && (
-        <button onClick={() => remove(duty.id)} aria-label="일정 삭제">
-          삭제
+        <button onClick={() => remove(duty.id)} aria-label={t("일정 삭제")}>
+          {t("삭제")}
         </button>
       )}
     </li>
@@ -1550,26 +1551,26 @@ function CalendarHome({
         <AppHeader go={go} />
         <div className="month-toolbar">
           <h1>{formatMonth(month)}</h1>
-          <button aria-label="이전 달" onClick={() => changeMonth(-1)}>
+          <button aria-label={t("이전 달")} onClick={() => changeMonth(-1)}>
             ‹
           </button>
           <button
             className="today-button"
             onClick={() => {
               selectDate(todayKey());
-              if (monthKey() === month) toast("이미 이번 달을 보고 있어요");
+              if (monthKey() === month) toast(t("이미 이번 달을 보고 있어요"));
               else changeMonth(0);
             }}
           >
-            오늘
+            {t("오늘")}
           </button>
-          <button aria-label="다음 달" onClick={() => changeMonth(1)}>
+          <button aria-label={t("다음 달")} onClick={() => changeMonth(1)}>
             ›
           </button>
         </div>
         <div className="calendar-card">
         <div className="weekday-row">
-          {["월", "화", "수", "목", "금", "토", "일"].map((d, i) => (
+          {[t("월"), t("화"), t("수"), t("목"), t("금"), t("토"), t("일")].map((d, i) => (
             <span className={i === 5 ? "sat" : i === 6 ? "sun" : ""} key={d}>
               {d}
             </span>
@@ -1595,7 +1596,7 @@ function CalendarHome({
                 className={`day-cell ${!current ? "outside" : ""} ${flight ? "flight" : shared ? "shared" : isOffDay(mine) ? "off" : ""} ${key === todayKey() ? "today" : ""} ${key === selectedDate ? "selected" : ""}`}
                 onClick={() => selectDate(key)}
                 aria-pressed={key === selectedDate}
-                aria-label={`${key}, ${[...mine, ...peer].map(dutyLabel).join(", ")}${shared ? ", 같이 쉬는 날" : ""}`}
+                aria-label={`${key}, ${[...mine, ...peer].map(dutyLabel).join(", ")}${shared ? t(", 같이 쉬는 날") : ""}`}
               >
                 <span className={dow === 5 ? "sat" : dow === 6 ? "sun" : ""}>
                   {day}
@@ -1607,22 +1608,22 @@ function CalendarHome({
         </div>
         <p className="calendar-legend">
           <b className="flight" />
-          비행
+          {t("비행")}
           <b className="off" />
-          {role === "partner" ? "내 휴무" : "휴무"}
+          {role === "partner" ? t("내 휴무") : t("휴무")}
           {primaryFriend && (
             <>
               <b className="shared" />
-              같이 쉬는 날
+              {t("같이 쉬는 날")}
             </>
           )}
         </p>
         </div>
-        <section className="agenda" aria-label="선택한 날짜 일정">
+        <section className="agenda" aria-label={t("선택한 날짜 일정")}>
           <h2>
             {formatKoreanDate(selectedDate)}
             {isOffDay(selectedMine) && isOffDay(selectedPeer) && (
-              <em className="event-off">같이 쉬는 날</em>
+              <em className="event-off">{t("같이 쉬는 날")}</em>
             )}
           </h2>
           {selectedMine.length + selectedPeer.length ? (
@@ -1633,23 +1634,21 @@ function CalendarHome({
           ) : (
             <p className="agenda-empty">
               {loading
-                ? "일정을 동기화하는 중이에요"
+                ? t("일정을 동기화하는 중이에요")
                 : duties.length === 0
-                  ? "아직 등록된 일정이 없어요. 아래 + 버튼으로 첫 일정을 추가해보세요."
-                  : "이 날 등록된 일정이 없어요."}
+                  ? t("아직 등록된 일정이 없어요. 아래 + 버튼으로 첫 일정을 추가해보세요.")
+                  : t("이 날 등록된 일정이 없어요.")}
             </p>
           )}
         </section>
         {subscription.plan === "pro" ? (
           <button
             className="flight-line"
-            aria-label="이번 달 비행시간 진행률, 비행 기록 열기"
+            aria-label={t("이번 달 비행시간 진행률, 비행 기록 열기")}
             disabled={role !== "crew"}
             onClick={() => go("logbook")}
           >
-            <span>
-              {role === "partner" ? `${partnerName}님 ` : ""}이번 달 비행
-            </span>
+            <span>{t("{0}이번 달 비행", role === "partner" ? t("{0}님 ", partnerName) : "")}</span>
             <div
               role="progressbar"
               aria-valuemin={0}
@@ -1668,7 +1667,7 @@ function CalendarHome({
             className="flight-line"
             onClick={() => go(role === "crew" ? "logbook" : "pro")}
           >
-            <span>{role === "crew" ? "비행 기록 · 통계" : "이번 달 비행시간 통계"}</span>
+            <span>{role === "crew" ? t("비행 기록 · 통계") : t("이번 달 비행시간 통계")}</span>
             <b>Pro</b>
           </button>
         )}
@@ -1713,8 +1712,8 @@ function DutyForm({
   const [saving, setSaving] = useState(false);
   const allDay = type === "off" || type === "leave";
   const untitled = type === "custom" && !title.trim();
-  const departureBasis = /^[A-Z]{3}$/.test(dep) ? dep : "출발 공항";
-  const arrivalBasis = /^[A-Z]{3}$/.test(arr) ? arr : "도착 공항";
+  const departureBasis = /^[A-Z]{3}$/.test(dep) ? dep : t("출발 공항");
+  const arrivalBasis = /^[A-Z]{3}$/.test(arr) ? arr : t("도착 공항");
   const submit = async (again: boolean) => {
     setSaving(true);
     try {
@@ -1748,7 +1747,7 @@ function DutyForm({
   };
   return (
     <main className="screen form-screen duty-form-screen">
-      <TopBar title="일정 추가" onBack={back} close />
+      <TopBar title={t("일정 추가")} onBack={back} close />
       <section className="screen-body duty-body">
         <div className="duty-tabs">
           {allowed.map((item) => (
@@ -1764,7 +1763,7 @@ function DutyForm({
         {allDay ? (
           <div className="date-pair">
             <label className="field-label">
-              시작일
+              {t("시작일")}
               <input
                 type="date"
                 value={startDate}
@@ -1772,7 +1771,7 @@ function DutyForm({
               />
             </label>
             <label className="field-label">
-              종료일
+              {t("종료일")}
               <input
                 type="date"
                 value={endDate}
@@ -1784,28 +1783,28 @@ function DutyForm({
           <>
             {type === "custom" && (
               <label className="field-label">
-                일정 이름
+                {t("일정 이름")}
                 <input
                   value={title}
                   maxLength={20}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="예: 건강검진 · 친구에게도 보여요"
+                  placeholder={t("예: 건강검진 · 친구에게도 보여요")}
                 />
               </label>
             )}
             {type === "flight" && (
               <>
                 <label className="field-label">
-                  편명
+                  {t("편명")}
                   <input
                     value={flightNo}
                     onChange={(e) => setFlightNo(e.target.value.toUpperCase())}
-                    placeholder="예: QR858"
+                    placeholder={t("예: QR858")}
                   />
                 </label>
                 <div className="date-pair">
                   <label className="field-label">
-                    출발 공항
+                    {t("출발 공항")}
                     <input
                       value={dep}
                       maxLength={3}
@@ -1813,7 +1812,7 @@ function DutyForm({
                     />
                   </label>
                   <label className="field-label">
-                    도착 공항
+                    {t("도착 공항")}
                     <input
                       value={arr}
                       maxLength={3}
@@ -1825,38 +1824,38 @@ function DutyForm({
                 <div className="date-pair airport-time-pair">
                   <label className="field-label">
                     <span className="time-label-line">
-                      출발 시각
-                      <b>{departureBasis} 기준</b>
+                      {t("출발 시각")}
+                      <b>{t("{0} 기준", departureBasis)}</b>
                     </span>
                     <input
                       type="datetime-local"
                       value={startAt}
-                      aria-label={`${departureBasis} 기준 출발 시각`}
+                      aria-label={t("{0} 기준 출발 시각", departureBasis)}
                       onChange={(e) => setStartAt(e.target.value)}
                     />
                   </label>
                   <label className="field-label">
                     <span className="time-label-line">
-                      도착 시각
-                      <b>{arrivalBasis} 기준</b>
+                      {t("도착 시각")}
+                      <b>{t("{0} 기준", arrivalBasis)}</b>
                     </span>
                     <input
                       type="datetime-local"
                       value={endAt}
-                      aria-label={`${arrivalBasis} 기준 도착 시각`}
+                      aria-label={t("{0} 기준 도착 시각", arrivalBasis)}
                       onChange={(e) => setEndAt(e.target.value)}
                     />
                   </label>
                 </div>
                 <p className="airport-time-note">
-                  ◷ 출발과 도착 시각은 각 공항의 현지 시각으로 저장돼요
+                  {t("◷ 출발과 도착 시각은 각 공항의 현지 시각으로 저장돼요")}
                 </p>
                 <label className="field-label">
-                  기종
+                  {t("기종")}
                   <input
                     value={aircraft}
                     onChange={(e) => setAircraft(e.target.value)}
-                    placeholder="예: Boeing 777-300ER"
+                    placeholder={t("예: Boeing 777-300ER")}
                   />
                 </label>
               </>
@@ -1864,7 +1863,7 @@ function DutyForm({
             {type !== "flight" && (
               <div className="date-pair">
                 <label className="field-label">
-                  시작 시각
+                  {t("시작 시각")}
                   <input
                     type="datetime-local"
                     value={startAt}
@@ -1872,7 +1871,7 @@ function DutyForm({
                   />
                 </label>
                 <label className="field-label">
-                  종료 시각
+                  {t("종료 시각")}
                   <input
                     type="datetime-local"
                     value={endAt}
@@ -1884,19 +1883,19 @@ function DutyForm({
             {type === "layover" && (
               <>
                 <label className="field-label">
-                  체류 도시
+                  {t("체류 도시")}
                   <input
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    placeholder="예: 서울"
+                    placeholder={t("예: 서울")}
                   />
                 </label>
                 <label className="field-label">
-                  호텔명
+                  {t("호텔명")}
                   <input
                     value={hotel}
                     onChange={(e) => setHotel(e.target.value)}
-                    placeholder="나에게만 표시됩니다"
+                    placeholder={t("나에게만 표시됩니다")}
                   />
                 </label>
               </>
@@ -1904,19 +1903,19 @@ function DutyForm({
           </>
         )}
         <label className="field-label">
-          메모
+          {t("메모")}
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="나만 볼 수 있어요"
+            placeholder={t("나만 볼 수 있어요")}
           />
         </label>
         <p className="privacy-note">
-          ▣ 기종, 호텔명, 메모는 친구에게 공유되지 않아요
+          {t("▣ 기종, 호텔명, 메모는 친구에게 공유되지 않아요")}
         </p>
         {role === "crew" && (
           <button className="text-button" onClick={quick}>
-            빠른 입력 옵션 보기 →
+            {t("빠른 입력 옵션 보기 →")}
           </button>
         )}
       </section>
@@ -1926,14 +1925,14 @@ function DutyForm({
           disabled={saving || untitled}
           onClick={() => submit(true)}
         >
-          저장 후 계속 등록
+          {t("저장 후 계속 등록")}
         </button>
         <button
           className="button button-primary"
           disabled={saving || untitled}
           onClick={() => submit(false)}
         >
-          {saving ? "저장 중…" : "저장"}
+          {saving ? t("저장 중…") : t("저장")}
         </button>
       </div>
     </main>
@@ -1959,7 +1958,7 @@ function QuickEntry({
   const doReset = async () => {
     if (
       !window.confirm(
-        `${formatMonth(month)} 일정 ${duties.length}건을 초기화할까요?`,
+        t("{0} 일정 {1}건을 초기화할까요?", formatMonth(month), duties.length),
       )
     )
       return;
@@ -1972,24 +1971,24 @@ function QuickEntry({
   };
   return (
     <main className="screen form-screen">
-      <TopBar title="빠른 입력" onBack={back} />
+      <TopBar title={t("빠른 입력")} onBack={back} />
       <section className="screen-body quick-body">
         <div className="page-intro">
-          <h1>이번 달 일정을 빠르게 등록하세요</h1>
-          <p>자주 쓰는 방법을 선택하면 입력 시간을 줄일 수 있어요</p>
+          <h1>{t("이번 달 일정을 빠르게 등록하세요")}</h1>
+          <p>{t("자주 쓰는 방법을 선택하면 입력 시간을 줄일 수 있어요")}</p>
         </div>
         <button className="quick-card ai" onClick={roster}>
           <span>✦</span>
           <span>
-            <strong>보안 로스터 PDF 분석</strong>
-            <small>비행·휴무·대기·교육 일정을 한 번에 가져오기</small>
+            <strong>{t("보안 로스터 PDF 분석")}</strong>
+            <small>{t("비행·휴무·대기·교육 일정을 한 번에 가져오기")}</small>
           </span>
           <b>›</b>
         </button>
         {[
-          ["▱", "계속 등록", "저장 후 화면을 닫지 않고 다음 일정 입력"],
-          ["▤", "기존 일정 복제", "최근 일정의 값을 참고해 새 일정 추가"],
-          ["↻", "반복 일정 만들기", "같은 유형의 일정을 이어서 등록"],
+          ["▱", t("계속 등록"), t("저장 후 화면을 닫지 않고 다음 일정 입력")],
+          ["▤", t("기존 일정 복제"), t("최근 일정의 값을 참고해 새 일정 추가")],
+          ["↻", t("반복 일정 만들기"), t("같은 유형의 일정을 이어서 등록")],
         ].map(([icon, title, desc], index) => (
           <button
             className={`quick-card ${index === 0 ? "primary" : ""}`}
@@ -2011,12 +2010,12 @@ function QuickEntry({
         >
           <span>♲</span>
           <span>
-            <strong>{formatMonth(month)} 일정 초기화</strong>
-            <small>현재 저장된 {duties.length}건을 확인 후 삭제</small>
+            <strong>{t("{0} 일정 초기화", formatMonth(month))}</strong>
+            <small>{t("현재 저장된 {0}건을 확인 후 삭제", duties.length)}</small>
           </span>
           <b>›</b>
         </button>
-        <h2>최근 입력</h2>
+        <h2>{t("최근 입력")}</h2>
         <div className="recent-list">
           {duties
             .slice(-3)
@@ -2026,19 +2025,19 @@ function QuickEntry({
                 <span>
                   <strong>{dutyLabels[duty.type]}</strong> · {dutyLabel(duty)}
                 </span>
-                <button onClick={create}>참고</button>
+                <button onClick={create}>{t("참고")}</button>
               </div>
             ))}
           {duties.length === 0 && (
             <div>
-              <span>최근 입력한 일정이 없어요.</span>
+              <span>{t("최근 입력한 일정이 없어요.")}</span>
             </div>
           )}
         </div>
       </section>
       <div className="sticky-action">
         <button className="button button-primary" onClick={create}>
-          새 일정 계속 등록
+          {t("새 일정 계속 등록")}
         </button>
       </div>
     </main>
@@ -2081,12 +2080,12 @@ function RosterImport({
       !next.name.toLowerCase().endsWith(".pdf")
     ) {
       setFile(null);
-      setError("PDF 파일만 선택할 수 있어요.");
+      setError(t("PDF 파일만 선택할 수 있어요."));
       return;
     }
     if (next.size > 12 * 1024 * 1024) {
       setFile(null);
-      setError("PDF 크기는 12MB 이하여야 해요.");
+      setError(t("PDF 크기는 12MB 이하여야 해요."));
       return;
     }
     setFile(next);
@@ -2105,7 +2104,7 @@ function RosterImport({
       setFileInputKey((value) => value + 1);
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "PDF를 분석하지 못했어요.",
+        caught instanceof Error ? caught.message : t("PDF를 분석하지 못했어요."),
       );
     } finally {
       setAnalyzing(false);
@@ -2138,7 +2137,7 @@ function RosterImport({
     if (!analysis || importing) return;
     const chosen = analysis.items.filter((item) => selected.has(item.id));
     if (chosen.length === 0) {
-      setError("등록할 일정을 한 개 이상 선택해주세요.");
+      setError(t("등록할 일정을 한 개 이상 선택해주세요."));
       return;
     }
     setImporting(true);
@@ -2147,7 +2146,7 @@ function RosterImport({
       await importItems(chosen);
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "일정을 등록하지 못했어요.",
+        caught instanceof Error ? caught.message : t("일정을 등록하지 못했어요."),
       );
     } finally {
       setImporting(false);
@@ -2163,18 +2162,18 @@ function RosterImport({
 
   return (
     <main className="screen form-screen roster-screen">
-      <TopBar title={verifying ? "승무원 인증" : "보안 로스터 분석"} onBack={back} />
+      <TopBar title={verifying ? t("승무원 인증") : t("보안 로스터 분석")} onBack={back} />
       <section className="screen-body roster-body">
         <div className="page-intro">
           <h1>
             {verifying
-              ? "내 로스터 PDF로 승무원 인증을 해주세요"
-              : "로스터 PDF를 일정으로 바꿔드려요"}
+              ? t("내 로스터 PDF로 승무원 인증을 해주세요")
+              : t("로스터 PDF를 일정으로 바꿔드려요")}
           </h1>
           <p>
             {verifying
-              ? "비행이 3편 이상 든 본인 로스터를 등록하면 바로 시작할 수 있어요. 다른 계정이 이미 등록한 로스터로는 인증되지 않아요."
-              : "PDF를 기기 안에서 읽고 비행·휴무·교육만 안전하게 정리해요"}
+              ? t("비행이 3편 이상 든 본인 로스터를 등록하면 바로 시작할 수 있어요. 다른 계정이 이미 등록한 로스터로는 인증되지 않아요.")
+              : t("PDF를 기기 안에서 읽고 비행·휴무·교육만 안전하게 정리해요")}
           </p>
         </div>
         <label
@@ -2197,24 +2196,23 @@ function RosterImport({
             onChange={(event) => chooseFile(event.target.files?.[0] ?? null)}
           />
           <span>{file ? "✓" : "PDF"}</span>
-          <strong>{file ? file.name : "PDF를 선택하거나 여기에 놓으세요"}</strong>
+          <strong>{file ? file.name : t("PDF를 선택하거나 여기에 놓으세요")}</strong>
           <small>
             {file
-              ? `${(file.size / 1024).toFixed(0)}KB · 분석 준비 완료`
-              : "최대 12MB · 항공사 로스터 PDF"}
+              ? t("{0}KB · 분석 준비 완료", (file.size / 1024).toFixed(0))
+              : t("최대 12MB · 항공사 로스터 PDF")}
           </small>
         </label>
         <div className="roster-privacy">
           <span>▣</span>
           <p>
-            PDF 원본과 전체 텍스트는 서버나 AI로 전송하지 않아요. 기기에서
-            날짜·비행 경로·휴무·교육만 추출하고 원본은 즉시 메모리에서 제거해요.
+            {t("PDF 원본과 전체 텍스트는 서버나 AI로 전송하지 않아요. 기기에서 날짜·비행 경로·휴무·교육만 추출하고 원본은 즉시 메모리에서 제거해요.")}
           </p>
         </div>
         {error && <p className="roster-error">{error}</p>}
         {freeLeft === 0 ? (
           <button className="button button-primary roster-analyze-button" onClick={goPro}>
-            무료 2회를 모두 썼어요 · Pro로 계속 등록하기
+            {t("무료 2회를 모두 썼어요 · Pro로 계속 등록하기")}
           </button>
         ) : (
           <button
@@ -2223,18 +2221,18 @@ function RosterImport({
             onClick={analyze}
           >
             {analyzing
-              ? "기기에서 로스터를 읽는 중…"
+              ? t("기기에서 로스터를 읽는 중…")
               : freeLeft === null
-                ? "보안 분석 시작"
-                : `보안 분석 시작 · 무료 ${freeLeft}회 남음`}
+                ? t("보안 분석 시작")
+                : t("보안 분석 시작 · 무료 {0}회 남음", freeLeft)}
           </button>
         )}
         {analyzing && (
           <div className="roster-progress" role="status">
             <span className="loading-spinner" />
             <span>
-              <strong>기기 안에서 날짜 열을 읽고 있어요</strong>
-              <small>원본 PDF는 외부로 전송되지 않아요.</small>
+              <strong>{t("기기 안에서 날짜 열을 읽고 있어요")}</strong>
+              <small>{t("원본 PDF는 외부로 전송되지 않아요.")}</small>
             </span>
           </div>
         )}
@@ -2242,7 +2240,7 @@ function RosterImport({
         {analysis && !analyzing && (
           <>
             <section className="roster-summary">
-              <span>✦ 분석 완료</span>
+              <span>{t("✦ 분석 완료")}</span>
               <h2>{analysis.summary}</h2>
               <p>
                 {analysis.periodStart} - {analysis.periodEnd}
@@ -2258,10 +2256,8 @@ function RosterImport({
             </section>
             <div className="roster-list-heading">
               <span>
-                <strong>등록할 일정</strong>
-                <small>
-                  {selected.size}/{analysis.items.length}개 선택
-                </small>
+                <strong>{t("등록할 일정")}</strong>
+                <small>{t("{0}/{1}개 선택", selected.size, analysis.items.length)}</small>
               </span>
               <button
                 onClick={() =>
@@ -2272,7 +2268,7 @@ function RosterImport({
                   )
                 }
               >
-                {selected.size === analysis.items.length ? "전체 해제" : "전체 선택"}
+                {selected.size === analysis.items.length ? t("전체 해제") : t("전체 선택")}
               </button>
             </div>
             <div className="roster-items">
@@ -2299,7 +2295,7 @@ function RosterImport({
                           <strong>
                             {dutyLabels[item.type]}
                             {item.type === "flight" &&
-                              ` ${item.flightNo || ""} ${item.depAirport || "출발"} → ${item.arrAirport || "도착"}`}
+                              ` ${item.flightNo || ""} ${item.depAirport || t("출발")} → ${item.arrAirport || t("도착")}`}
                           </strong>
                           <small>
                             {isAllDay
@@ -2313,20 +2309,18 @@ function RosterImport({
                         </span>
                       </label>
                       <button onClick={() => setEditing(isEditing ? null : item.id)}>
-                        {isEditing ? "닫기" : "수정"}
+                        {isEditing ? t("닫기") : t("수정")}
                       </button>
                     </div>
                     <div className="roster-item-meta">
-                      <span>기기에서 추출</span>
-                      <span className={confidence < 75 ? "low" : ""}>
-                        신뢰도 {confidence}%
-                      </span>
+                      <span>{t("기기에서 추출")}</span>
+                      <span className={confidence < 75 ? "low" : ""}>{t("신뢰도 {0}%", confidence)}</span>
                     </div>
                     {item.note && <p>{item.note}</p>}
                     {isEditing && (
                       <div className="roster-editor">
                         <label className="field-label">
-                          일정 유형
+                          {t("일정 유형")}
                           <select
                             className="select-field"
                             value={item.type}
@@ -2348,7 +2342,7 @@ function RosterImport({
                         {isAllDay ? (
                           <div className="date-pair">
                             <label className="field-label">
-                              시작일
+                              {t("시작일")}
                               <input
                                 type="date"
                                 value={item.startDate ?? ""}
@@ -2358,7 +2352,7 @@ function RosterImport({
                               />
                             </label>
                             <label className="field-label">
-                              종료일
+                              {t("종료일")}
                               <input
                                 type="date"
                                 value={item.endDate ?? ""}
@@ -2371,7 +2365,7 @@ function RosterImport({
                         ) : (
                           <div className="date-pair">
                             <label className="field-label">
-                              시작 시각
+                              {t("시작 시각")}
                               <input
                                 type="datetime-local"
                                 value={item.startAt ?? ""}
@@ -2381,7 +2375,7 @@ function RosterImport({
                               />
                             </label>
                             <label className="field-label">
-                              종료 시각
+                              {t("종료 시각")}
                               <input
                                 type="datetime-local"
                                 value={item.endAt ?? ""}
@@ -2395,7 +2389,7 @@ function RosterImport({
                         {item.type === "flight" && (
                           <>
                             <label className="field-label">
-                              편명
+                              {t("편명")}
                               <input
                                 maxLength={12}
                                 value={item.flightNo ?? ""}
@@ -2408,7 +2402,7 @@ function RosterImport({
                             </label>
                             <div className="date-pair">
                               <label className="field-label">
-                                출발 공항
+                                {t("출발 공항")}
                                 <input
                                   maxLength={3}
                                   value={item.depAirport ?? ""}
@@ -2420,7 +2414,7 @@ function RosterImport({
                                 />
                               </label>
                               <label className="field-label">
-                                도착 공항
+                                {t("도착 공항")}
                                 <input
                                   maxLength={3}
                                   value={item.arrAirport ?? ""}
@@ -2450,7 +2444,7 @@ function RosterImport({
             disabled={selected.size === 0 || importing}
             onClick={submitImport}
           >
-            {importing ? "일정을 등록하는 중…" : `선택한 ${selected.size}개 일정 등록`}
+            {importing ? t("일정을 등록하는 중…") : t("선택한 {0}개 일정 등록", selected.size)}
           </button>
         </div>
       )}
@@ -2554,28 +2548,24 @@ function FriendPage({
   };
   return (
     <main className="screen form-screen link-screen">
-      <TopBar title="친구" onBack={back} />
+      <TopBar title={t("친구")} onBack={back} />
       <section className="screen-body link-body">
         <div className="page-intro friend-intro">
           <span>
-            <h1>친구 시간표</h1>
-            <p>등록된 친구를 누르면 이번 달 일정을 볼 수 있어요</p>
+            <h1>{t("친구 시간표")}</h1>
+            <p>{t("등록된 친구를 누르면 이번 달 일정을 볼 수 있어요")}</p>
           </span>
-          <b>{subscription.plan === "pro" ? `${partner.friends.length}명` : `${partner.friends.length}/${freeFriendLimit}`}</b>
+          <b>{subscription.plan === "pro" ? t("{0}명", partner.friends.length) : `${partner.friends.length}/${freeFriendLimit}`}</b>
         </div>
 
         {selectedFriend && (
           <section className="shared-days">
-            <span>
-              {selectedFriend.display_name}님과 같이 쉬는 날 · {formatMonth(month)}
-            </span>
-            <strong>{sharedDays.length}일</strong>
+            <span>{t("{0}님과 같이 쉬는 날 · {1}", selectedFriend.display_name, formatMonth(month))}</span>
+            <strong>{t("{0}일", sharedDays.length)}</strong>
             {sharedDays.length > 0 && (
               <div>
                 {sharedDays.map((cell) => (
-                  <em key={cell.key}>
-                    {cell.day}일 {"월화수목금토일"[cell.index % 7]}
-                  </em>
+                  <em key={cell.key}>{t("{0}일 {1}", cell.day, t("월화수목금토일")[cell.index % 7])}</em>
                 ))}
               </div>
             )}
@@ -2583,7 +2573,7 @@ function FriendPage({
         )}
 
         {partner.friends.length ? (
-          <div className="friend-list" aria-label="등록된 친구">
+          <div className="friend-list" aria-label={t("등록된 친구")}>
             {partner.friends.map((friend) => {
               const today = dutiesOnDate(
                 partner.friendDuties.filter((duty) => duty.user_id === friend.user_id),
@@ -2600,27 +2590,27 @@ function FriendPage({
                   <strong>{friend.display_name}</strong>
                   <small>
                     {friend.role === "crew"
-                      ? `${friend.airline ?? "승무원"}${friend.base_airport ? ` · ${friend.base_airport}` : ""}`
-                      : "친구"}
-                    {friend.user_id === primaryFriendId ? " · 메인" : ""}
+                      ? `${friend.airline ?? t("승무원")}${friend.base_airport ? ` · ${friend.base_airport}` : ""}`
+                      : t("친구")}
+                    {friend.user_id === primaryFriendId ? t(" · 메인") : ""}
                   </small>
                 </span>
                 {today && (
-                  <em className={`event-${today.type}`}>오늘 {typeLabel(today)}</em>
+                  <em className={`event-${today.type}`}>{t("오늘 {0}", typeLabel(today))}</em>
                 )}
               </button>
               );
             })}
           </div>
         ) : (
-          <div className="empty-card">아직 등록된 친구가 없어요. 초대 코드로 첫 친구를 추가해보세요.</div>
+          <div className="empty-card">{t("아직 등록된 친구가 없어요. 초대 코드로 첫 친구를 추가해보세요.")}</div>
         )}
 
         {selectedFriend && (
           <section className="friend-calendar-card">
             <div className="friend-calendar-heading">
               <span>
-                <strong>{selectedFriend.display_name}님의 시간표</strong>
+                <strong>{t("{0}님의 시간표", selectedFriend.display_name)}</strong>
               </span>
               <div className="friend-actions">
                 <button
@@ -2629,12 +2619,12 @@ function FriendPage({
                   aria-pressed={selectedFriend.user_id === primaryFriendId}
                   onClick={() => setPrimaryFriend(selectedFriend.user_id)}
                 >
-                  {selectedFriend.user_id === primaryFriendId ? "메인으로 보는 중" : "메인으로 설정"}
+                  {selectedFriend.user_id === primaryFriendId ? t("메인으로 보는 중") : t("메인으로 설정")}
                 </button>
                 <button
                   disabled={busy}
                   onClick={async () => {
-                    if (!window.confirm(`${selectedFriend.display_name}님을 친구에서 삭제할까요?`)) return;
+                    if (!window.confirm(t("{0}님을 친구에서 삭제할까요?", selectedFriend.display_name))) return;
                     setBusy(true);
                     try {
                       await removeFriend(selectedFriend.user_id);
@@ -2644,13 +2634,13 @@ function FriendPage({
                     }
                   }}
                 >
-                  삭제
+                  {t("삭제")}
                 </button>
                 <button
                   className="block-friend-button"
                   disabled={busy}
                   onClick={async () => {
-                    if (!window.confirm(`${selectedFriend.display_name}님을 차단할까요? 서로의 일정이 보이지 않고 다시 친구 등록할 수 없어요.`)) return;
+                    if (!window.confirm(t("{0}님을 차단할까요? 서로의 일정이 보이지 않고 다시 친구 등록할 수 없어요.", selectedFriend.display_name))) return;
                     setBusy(true);
                     try {
                       await blockFriend(selectedFriend.user_id);
@@ -2660,18 +2650,18 @@ function FriendPage({
                     }
                   }}
                 >
-                  차단
+                  {t("차단")}
                 </button>
               </div>
             </div>
             <div className="month-toolbar friend-month-toolbar">
               <h2>{formatMonth(month)}</h2>
-              <button aria-label="이전 달" onClick={() => changeMonth(-1)}>‹</button>
-              <button className="today-button" onClick={() => changeMonth(0)}>오늘</button>
-              <button aria-label="다음 달" onClick={() => changeMonth(1)}>›</button>
+              <button aria-label={t("이전 달")} onClick={() => changeMonth(-1)}>‹</button>
+              <button className="today-button" onClick={() => changeMonth(0)}>{t("오늘")}</button>
+              <button aria-label={t("다음 달")} onClick={() => changeMonth(1)}>›</button>
             </div>
             <div className="weekday-row">
-              {["월", "화", "수", "목", "금", "토", "일"].map((day, index) => (
+              {[t("월"), t("화"), t("수"), t("목"), t("금"), t("토"), t("일")].map((day, index) => (
                 <span className={index === 5 ? "sat" : index === 6 ? "sun" : ""} key={day}>{day}</span>
               ))}
             </div>
@@ -2693,8 +2683,8 @@ function FriendPage({
               aria-expanded={scheduleExpanded}
               onClick={() => setExpandedScheduleKey(scheduleExpanded ? null : scheduleKey)}
             >
-              <span>상세 일정 {selectedDuties.length}개</span>
-              <b>{scheduleExpanded ? "접기" : "펼치기"}</b>
+              <span>{t("상세 일정 {0}개", selectedDuties.length)}</span>
+              <b>{scheduleExpanded ? t("접기") : t("펼치기")}</b>
             </button>
             {scheduleExpanded && (
               <div className="friend-schedule-list">
@@ -2704,63 +2694,63 @@ function FriendPage({
                     <strong>{dutyLabel(duty)}</strong>
                     <span>{duty.type === "flight" ? formatLocalFlightRange(duty) : formatDutyRange(duty)}</span>
                     {duty.type === "flight" && formatKoreanFlightRange(duty) && (
-                      <span className="korea-time">한국 시간 · {formatKoreanFlightRange(duty)}</span>
+                      <span className="korea-time">{t("한국 시간 · {0}", formatKoreanFlightRange(duty))}</span>
                     )}
                   </article>
-                )) : <div className="empty-card">이번 달에 공유된 일정이 없어요.</div>}
+                )) : <div className="empty-card">{t("이번 달에 공유된 일정이 없어요.")}</div>}
               </div>
             )}
           </section>
         )}
 
         <section className="friend-add-card">
-          <h2>친구 등록</h2>
+          <h2>{t("친구 등록")}</h2>
           <p>
             {atFreeFriendLimit
-              ? "무료 플랜의 친구 5명 한도에 도달했어요. Pro에서는 무제한으로 등록할 수 있어요."
-              : "내 코드를 공유하거나 친구에게 받은 코드를 입력하세요."}
+              ? t("무료 플랜의 친구 5명 한도에 도달했어요. Pro에서는 무제한으로 등록할 수 있어요.")
+              : t("내 코드를 공유하거나 친구에게 받은 코드를 입력하세요.")}
           </p>
           {atFreeFriendLimit && (
             <button className="button button-primary friend-upgrade-button" onClick={() => go("pro")}>
-              Pro로 친구 무제한 등록하기
+              {t("Pro로 친구 무제한 등록하기")}
             </button>
           )}
           {!atFreeFriendLimit && <>
           {issued ? (
             <article className="invite-card">
-              <span>내 초대 코드</span>
+              <span>{t("내 초대 코드")}</span>
               <strong>{issued.code}</strong>
-              <p>{new Date(issued.expiresAt).toLocaleDateString("ko-KR")}까지</p>
+              <p>{t("{0}까지", new Date(issued.expiresAt).toLocaleDateString(locale))}</p>
               <div>
-                <button onClick={() => { navigator.clipboard.writeText(issued.code); toast("초대 코드를 복사했어요"); }}>복사</button>
+                <button onClick={() => { navigator.clipboard.writeText(issued.code); toast(t("초대 코드를 복사했어요")); }}>{t("복사")}</button>
                 <button onClick={() => {
-                  if (navigator.share) navigator.share({ title: "CrewSync 친구 초대", text: issued.code });
+                  if (navigator.share) navigator.share({ title: t("CrewSync 친구 초대"), text: issued.code });
                   else navigator.clipboard.writeText(issued.code);
-                }}>공유</button>
+                }}>{t("공유")}</button>
               </div>
             </article>
           ) : (
-            <button className="button button-outline" disabled={busy} onClick={create}>내 초대 코드 만들기</button>
+            <button className="button button-outline" disabled={busy} onClick={create}>{t("내 초대 코드 만들기")}</button>
           )}
-          <div className="code-divider"><span />친구 코드 입력<span /></div>
+          <div className="code-divider"><span />{t("친구 코드 입력")}<span /></div>
           <input
             className="code-input"
             value={code}
             maxLength={9}
             onChange={(event) => setCode(event.target.value.toUpperCase().replace(/[^A-Z2-9]/g, "").replace(/(.{4})/, "$1-").slice(0, 9))}
             placeholder="ABCD-EFGH"
-            aria-label="친구 초대 코드"
+            aria-label={t("친구 초대 코드")}
           />
-          <button className="button button-primary" disabled={code.length < 9 || busy} onClick={accept}>친구 등록하기</button>
+          <button className="button button-primary" disabled={code.length < 9 || busy} onClick={accept}>{t("친구 등록하기")}</button>
           </>}
         </section>
 
         <article className="share-info">
-          <h2>친구에게 공유되는 정보</h2>
-          <p>✓ 비행 날짜와 출발·도착 공항</p>
-          <p>✓ 출발·도착 현지 시각과 한국 시각</p>
-          <p>✓ 휴무·교육 등 일정 유형</p>
-          <div>기종, 호텔명, 메모는 공유되지 않아요</div>
+          <h2>{t("친구에게 공유되는 정보")}</h2>
+          <p>{t("✓ 비행 날짜와 출발·도착 공항")}</p>
+          <p>{t("✓ 출발·도착 현지 시각과 한국 시각")}</p>
+          <p>{t("✓ 휴무·교육 등 일정 유형")}</p>
+          <div>{t("기종, 호텔명, 메모는 공유되지 않아요")}</div>
         </article>
       </section>
       <BottomNav active="link" go={go} role={role} />
@@ -2889,7 +2879,7 @@ function NotificationSettings({
       setPushStatus("enabled");
     } catch (error) {
       window.alert(
-        error instanceof Error ? error.message : "알림을 연결하지 못했어요.",
+        error instanceof Error ? error.message : t("알림을 연결하지 못했어요."),
       );
     } finally {
       setPushBusy(false);
@@ -2902,10 +2892,10 @@ function NotificationSettings({
         method: "POST",
         body: JSON.stringify({ action: "test" }),
       });
-      if (!result.sent) throw new Error("연결된 알림 기기를 찾지 못했어요.");
+      if (!result.sent) throw new Error(t("연결된 알림 기기를 찾지 못했어요."));
     } catch (error) {
       window.alert(
-        error instanceof Error ? error.message : "테스트 알림을 보내지 못했어요.",
+        error instanceof Error ? error.message : t("테스트 알림을 보내지 못했어요."),
       );
     } finally {
       setPushBusy(false);
@@ -2925,36 +2915,36 @@ function NotificationSettings({
     }
   };
   const rows: [keyof NotificationState, string, string][] = [
-    ["mine", "내 비행 3시간 전", "내 출발 일정을 미리 알려드려요"],
-    ["partnerPre", "친구 비행 3시간 전", "친구의 비행 시작 전 알림"],
+    ["mine", t("내 비행 3시간 전"), t("내 출발 일정을 미리 알려드려요")],
+    ["partnerPre", t("친구 비행 3시간 전"), t("친구의 비행 시작 전 알림")],
     [
       "partnerPost",
-      "친구 비행 종료 예정",
-      "도착 확정이 아닌 예정 시각 안내",
+      t("친구 비행 종료 예정"),
+      t("도착 확정이 아닌 예정 시각 안내"),
     ],
   ];
   return (
     <main className="screen form-screen notifications-screen">
-      <TopBar title="알림 설정" onBack={() => go("settings")} />
+      <TopBar title={t("알림 설정")} onBack={() => go("settings")} />
       <section className="screen-body settings-body">
         <div className={`push-setup-card ${pushStatus === "enabled" ? "enabled" : ""}`}>
           <span>
             <strong>
-              {pushStatus === "enabled" ? "휴대폰 알림 연결됨" : "휴대폰 알림 받기"}
+              {pushStatus === "enabled" ? t("휴대폰 알림 연결됨") : t("휴대폰 알림 받기")}
             </strong>
             <small>
               {pushStatus === "unsupported"
-                ? "아이폰은 홈 화면에 추가한 뒤 알림을 켜주세요"
+                ? t("아이폰은 홈 화면에 추가한 뒤 알림을 켜주세요")
                 : pushStatus === "denied"
-                  ? "브라우저 설정에서 알림 권한을 허용해주세요"
+                  ? t("브라우저 설정에서 알림 권한을 허용해주세요")
                   : pushStatus === "enabled"
-                    ? "앱을 닫아도 일정 알림을 받을 수 있어요"
-                    : "한 번만 허용하면 이 기기로 알려드려요"}
+                    ? t("앱을 닫아도 일정 알림을 받을 수 있어요")
+                    : t("한 번만 허용하면 이 기기로 알려드려요")}
             </small>
           </span>
           {pushStatus === "enabled" ? (
             <button disabled={pushBusy} onClick={testPush}>
-              테스트
+              {t("테스트")}
             </button>
           ) : (
             <button
@@ -2964,22 +2954,22 @@ function NotificationSettings({
               }
               onClick={enablePush}
             >
-              {pushBusy ? "연결 중" : "알림 켜기"}
+              {pushBusy ? t("연결 중") : t("알림 켜기")}
             </button>
           )}
         </div>
         <div className="setting-card single">
           <span>
-            <strong>전체 알림</strong>
-            <small>{saving ? "저장 중…" : "CrewSync의 모든 알림"}</small>
+            <strong>{t("전체 알림")}</strong>
+            <small>{saving ? t("저장 중…") : t("CrewSync의 모든 알림")}</small>
           </span>
           <Toggle
-            label="전체 알림"
+            label={t("전체 알림")}
             on={settings.all}
             setOn={(v) => update("all", v)}
           />
         </div>
-        <h2>비행 알림</h2>
+        <h2>{t("비행 알림")}</h2>
         <div className="setting-card grouped">
           {rows.map(([key, title, sub]) => (
             <div className="setting-row" key={key}>
@@ -2996,50 +2986,50 @@ function NotificationSettings({
             </div>
           ))}
         </div>
-        <h2>일정 알림</h2>
+        <h2>{t("일정 알림")}</h2>
         <div className="setting-card grouped">
           <div className="setting-row">
             <span>
-              <strong>로스터 변경</strong>
-              <small>상대 일정이 변경되면 알려드려요</small>
+              <strong>{t("로스터 변경")}</strong>
+              <small>{t("상대 일정이 변경되면 알려드려요")}</small>
             </span>
             <Toggle
               disabled={!settings.all}
-              label="로스터 변경"
+              label={t("로스터 변경")}
               on={settings.roster}
               setOn={(v) => update("roster", v)}
             />
           </div>
           <div className="setting-row">
             <span>
-              <strong>같은 날짜 휴무 D-1</strong>
-              <small>전날 오전 9시에 알려드려요</small>
+              <strong>{t("같은 날짜 휴무 D-1")}</strong>
+              <small>{t("전날 오전 9시에 알려드려요")}</small>
             </span>
             <Toggle
               disabled={!settings.all}
-              label="같은 날짜 휴무"
+              label={t("같은 날짜 휴무")}
               on={settings.shared}
               setOn={(v) => update("shared", v)}
             />
           </div>
         </div>
-        <h2>개인정보 보호</h2>
+        <h2>{t("개인정보 보호")}</h2>
         <div className="setting-card single privacy-setting">
           <span>
-            <strong>잠금화면 상세 숨기기</strong>
-            <small>알림 내용을 ‘새 알림이 있어요’로 표시</small>
+            <strong>{t("잠금화면 상세 숨기기")}</strong>
+            <small>{t("알림 내용을 ‘새 알림이 있어요’로 표시")}</small>
           </span>
           <Toggle
-            label="잠금화면 상세 숨기기"
+            label={t("잠금화면 상세 숨기기")}
             on={settings.private}
             setOn={(v) => update("private", v)}
           />
         </div>
         <div className="setting-card timezone-row">
           <span>
-            <strong>알림 기준 시간대</strong>
+            <strong>{t("알림 기준 시간대")}</strong>
           </span>
-          <em>자동 · 기기 시간대</em>
+          <em>{t("자동 · 기기 시간대")}</em>
         </div>
       </section>
       <BottomNav go={go} role={role} />
@@ -3077,7 +3067,7 @@ function ProPage({
         setChosen(list[0]?.identifier ?? null);
       })
       .catch(() => {
-        if (mounted) notify("구독 상품을 불러오지 못했어요. 잠시 후 다시 시도해주세요.");
+        if (mounted) notify(t("구독 상품을 불러오지 못했어요. 잠시 후 다시 시도해주세요."));
       });
     return () => {
       mounted = false;
@@ -3092,7 +3082,7 @@ function ProPage({
       notify(done);
     } catch (error) {
       if (!(error as { userCancelled?: boolean }).userCancelled)
-        notify("결제를 완료하지 못했어요. 잠시 후 다시 시도해주세요.");
+        notify(t("결제를 완료하지 못했어요. 잠시 후 다시 시도해주세요."));
     } finally {
       setBusy(false);
     }
@@ -3104,19 +3094,19 @@ function ProPage({
       <section className="screen-body pro-body">
         <div className="pro-hero">
           <span>✦</span>
-          <h1>{isPro ? "CrewSync Pro 이용 중" : "일정을 더 여유롭게"}</h1>
-          <p>{isPro ? "모든 Pro 기능이 활성화되어 있어요." : "친구와 비행시간을 더 편하게 관리하세요."}</p>
+          <h1>{isPro ? t("CrewSync Pro 이용 중") : t("일정을 더 여유롭게")}</h1>
+          <p>{isPro ? t("모든 Pro 기능이 활성화되어 있어요.") : t("친구와 비행시간을 더 편하게 관리하세요.")}</p>
         </div>
         <section className="pro-benefit-list">
-          <p>✓ 친구 무제한 등록 (무료 {freeFriendLimit}명)</p>
-          <p>✓ 이번 달 비행시간·진행률 통계</p>
-          <p>✓ 로스터 PDF 등록 무제한 (무료 2회)</p>
+          <p>{t("✓ 친구 무제한 등록 (무료 {0}명)", freeFriendLimit)}</p>
+          <p>{t("✓ 이번 달 비행시간·진행률 통계")}</p>
+          <p>{t("✓ 로스터 PDF 등록 무제한 (무료 2회)")}</p>
         </section>
         {isPro ? (
-          <button className="button button-outline" onClick={back}>계속 사용하기</button>
+          <button className="button button-outline" onClick={back}>{t("계속 사용하기")}</button>
         ) : canBuy ? (
           <>
-            <div className="pro-plans" role="radiogroup" aria-label="구독 상품">
+            <div className="pro-plans" role="radiogroup" aria-label={t("구독 상품")}>
               {packages.map((item) => (
                 <button
                   key={item.identifier}
@@ -3127,9 +3117,9 @@ function ProPage({
                 >
                   <strong>
                     {item.packageType === "ANNUAL"
-                      ? "연 구독"
+                      ? t("연 구독")
                       : item.packageType === "MONTHLY"
-                        ? "월 구독"
+                        ? t("월 구독")
                         : item.product.title}
                   </strong>
                   <span>{item.product.priceString}</span>
@@ -3141,39 +3131,38 @@ function ProPage({
               disabled={!selected || busy}
               onClick={() =>
                 selected &&
-                run(() => purchasePro(userId, selected), "Pro 구독을 시작했어요.")
+                run(() => purchasePro(userId, selected), t("Pro 구독을 시작했어요."))
               }
             >
-              {busy ? "처리 중…" : "Pro 구독하기"}
+              {busy ? t("처리 중…") : t("Pro 구독하기")}
             </button>
             <button
               className="button button-ghost"
               disabled={busy}
-              onClick={() => run(() => restorePro(userId), "구매 내역을 확인했어요.")}
+              onClick={() => run(() => restorePro(userId), t("구매 내역을 확인했어요."))}
             >
-              구매 복원
+              {t("구매 복원")}
             </button>
             <p className="pro-footnote">
-              구독은 기간이 끝나기 24시간 전까지 해지하지 않으면 같은 금액으로 자동 갱신돼요.
-              해지는 App Store 계정 설정의 구독에서 할 수 있어요.
+              {t("구독은 기간이 끝나기 24시간 전까지 해지하지 않으면 같은 금액으로 자동 갱신돼요. 해지는 App Store 계정 설정의 구독에서 할 수 있어요.")}
             </p>
             <p className="legal">
-              <button onClick={() => go("terms")}>이용약관</button> ·{" "}
-              <button onClick={() => go("privacy")}>개인정보처리방침</button>
+              <button onClick={() => go("terms")}>{t("이용약관")}</button> ·{" "}
+              <button onClick={() => go("privacy")}>{t("개인정보처리방침")}</button>
             </p>
           </>
         ) : (
           <>
             <article className="pro-plan-card">
               <span>CREWSYNC PRO</span>
-              <strong>월 3,900원</strong>
-              <small>언제든 스토어에서 해지할 수 있어요</small>
+              <strong>{t("월 3,900원")}</strong>
+              <small>{t("언제든 스토어에서 해지할 수 있어요")}</small>
             </article>
             <button
               className="button button-primary"
-              onClick={() => notify("지금은 iOS 앱에서 구독할 수 있어요. 다른 기기는 준비 중이에요.")}
+              onClick={() => notify(t("지금은 iOS 앱에서 구독할 수 있어요. 다른 기기는 준비 중이에요."))}
             >
-              Pro 구독하기
+              {t("Pro 구독하기")}
             </button>
           </>
         )}
@@ -3194,11 +3183,11 @@ function BlockedListPage({
   const [busyId, setBusyId] = useState<string | null>(null);
   return (
     <main className="screen form-screen">
-      <TopBar title="차단 목록" onBack={back} />
+      <TopBar title={t("차단 목록")} onBack={back} />
       <section className="screen-body detail-settings-body">
         <div className="setting-page-intro">
-          <h1>차단한 사용자</h1>
-          <p>차단한 사용자와는 일정이 공유되지 않고 친구로 다시 등록할 수 없어요.</p>
+          <h1>{t("차단한 사용자")}</h1>
+          <p>{t("차단한 사용자와는 일정이 공유되지 않고 친구로 다시 등록할 수 없어요.")}</p>
         </div>
         {blocked.length ? (
           <div className="blocked-list">
@@ -3207,7 +3196,7 @@ function BlockedListPage({
                 <span className="avatar avatar-medium">{user.display_name.slice(0, 1)}</span>
                 <span>
                   <strong>{user.display_name}</strong>
-                  <small>{[user.airline, user.base_airport].filter(Boolean).join(" · ") || "CrewSync 사용자"}</small>
+                  <small>{[user.airline, user.base_airport].filter(Boolean).join(" · ") || t("CrewSync 사용자")}</small>
                 </span>
                 <button
                   disabled={busyId === user.user_id}
@@ -3216,13 +3205,13 @@ function BlockedListPage({
                     try { await unblock(user.user_id); } finally { setBusyId(null); }
                   }}
                 >
-                  {busyId === user.user_id ? "처리 중" : "차단 해제"}
+                  {busyId === user.user_id ? t("처리 중") : t("차단 해제")}
                 </button>
               </article>
             ))}
           </div>
         ) : (
-          <div className="empty-card">차단한 사용자가 없어요.</div>
+          <div className="empty-card">{t("차단한 사용자가 없어요.")}</div>
         )}
       </section>
     </main>
@@ -3230,12 +3219,12 @@ function BlockedListPage({
 }
 
 const timezoneOptions = [
-  ["Asia/Qatar", "도하", "UTC+3"],
-  ["Asia/Seoul", "서울", "UTC+9"],
-  ["Europe/London", "런던", "UTC±0"],
-  ["Europe/Paris", "파리", "UTC+1"],
-  ["America/New_York", "뉴욕", "UTC-5"],
-  ["Asia/Tokyo", "도쿄", "UTC+9"],
+  ["Asia/Qatar", t("도하"), "UTC+3"],
+  ["Asia/Seoul", t("서울"), "UTC+9"],
+  ["Europe/London", t("런던"), "UTC±0"],
+  ["Europe/Paris", t("파리"), "UTC+1"],
+  ["America/New_York", t("뉴욕"), "UTC-5"],
+  ["Asia/Tokyo", t("도쿄"), "UTC+9"],
 ] as const;
 
 function TimezonePage({
@@ -3251,11 +3240,11 @@ function TimezonePage({
   const [busy, setBusy] = useState(false);
   return (
     <main className="screen form-screen">
-      <TopBar title="일정 기준 시간대" onBack={back} />
+      <TopBar title={t("일정 기준 시간대")} onBack={back} />
       <section className="screen-body detail-settings-body">
         <div className="setting-page-intro">
-          <h1>기준 도시를 선택하세요</h1>
-          <p>휴무 날짜와 일정의 기본 표시 기준으로 사용해요. 비행 출발·도착 시간은 각 공항 현지 시간을 그대로 유지합니다.</p>
+          <h1>{t("기준 도시를 선택하세요")}</h1>
+          <p>{t("휴무 날짜와 일정의 기본 표시 기준으로 사용해요. 비행 출발·도착 시간은 각 공항 현지 시간을 그대로 유지합니다.")}</p>
         </div>
         <div className="choice-list">
           {timezoneOptions.map(([timezone, city, offset]) => (
@@ -3274,7 +3263,7 @@ function TimezonePage({
             try { await save(selected); } finally { setBusy(false); }
           }}
         >
-          {busy ? "저장 중" : "시간대 저장"}
+          {busy ? t("저장 중") : t("시간대 저장")}
         </button>
       </section>
     </main>
@@ -3294,25 +3283,30 @@ function AccessibilityPage({
     save({ ...value, [key]: next });
   return (
     <main className="screen form-screen">
-      <TopBar title="화면 및 접근성" onBack={back} />
+      <TopBar title={t("화면 및 접근성")} onBack={back} />
       <section className="screen-body detail-settings-body">
         <div className="setting-page-intro">
-          <h1>편한 화면으로 조정하세요</h1>
-          <p>이 설정은 현재 기기에 저장돼요.</p>
+          <h1>{t("편한 화면으로 조정하세요")}</h1>
+          <p>{t("이 설정은 현재 기기에 저장돼요.")}</p>
         </div>
-        <h2>글자 크기</h2>
-        <div className="segmented-control" role="group" aria-label="글자 크기">
-          <button className={value.textSize === "normal" ? "active" : ""} onClick={() => update("textSize", "normal")}>기본</button>
-          <button className={value.textSize === "large" ? "active" : ""} onClick={() => update("textSize", "large")}>크게</button>
+        <h2>{t("언어")} · Language</h2>
+        <div className="segmented-control" role="group" aria-label="Language">
+          <button className={lang === "ko" ? "active" : ""} onClick={() => lang !== "ko" && setLang("ko")}>한국어</button>
+          <button className={lang === "en" ? "active" : ""} onClick={() => lang !== "en" && setLang("en")}>English</button>
+        </div>
+        <h2>{t("글자 크기")}</h2>
+        <div className="segmented-control" role="group" aria-label={t("글자 크기")}>
+          <button className={value.textSize === "normal" ? "active" : ""} onClick={() => update("textSize", "normal")}>{t("기본")}</button>
+          <button className={value.textSize === "large" ? "active" : ""} onClick={() => update("textSize", "large")}>{t("크게")}</button>
         </div>
         <div className="setting-card grouped accessibility-options">
           <div className="setting-row">
-            <span><strong>고대비 표시</strong><small>글자와 테두리를 더 선명하게 표시</small></span>
-            <Toggle label="고대비 표시" on={value.highContrast} setOn={(next) => update("highContrast", next)} />
+            <span><strong>{t("고대비 표시")}</strong><small>{t("글자와 테두리를 더 선명하게 표시")}</small></span>
+            <Toggle label={t("고대비 표시")} on={value.highContrast} setOn={(next) => update("highContrast", next)} />
           </div>
           <div className="setting-row">
-            <span><strong>움직임 줄이기</strong><small>화면 전환과 애니메이션 최소화</small></span>
-            <Toggle label="움직임 줄이기" on={value.reduceMotion} setOn={(next) => update("reduceMotion", next)} />
+            <span><strong>{t("움직임 줄이기")}</strong><small>{t("화면 전환과 애니메이션 최소화")}</small></span>
+            <Toggle label={t("움직임 줄이기")} on={value.reduceMotion} setOn={(next) => update("reduceMotion", next)} />
           </div>
         </div>
       </section>
@@ -3330,27 +3324,27 @@ function InformationPage({
   const privacy = kind === "privacy";
   return (
     <main className="screen form-screen info-document-screen">
-      <TopBar title={privacy ? "개인정보처리방침" : "이용약관"} onBack={back} />
+      <TopBar title={privacy ? t("개인정보처리방침") : t("이용약관")} onBack={back} />
       <article className="screen-body info-document">
-        <p className="document-date">시행일: 2026년 8월 8일</p>
-        <h1>{privacy ? "CrewSync 개인정보처리방침" : "CrewSync 이용약관"}</h1>
+        <p className="document-date">{t("시행일: 2026년 8월 8일")}</p>
+        <h1>{privacy ? t("CrewSync 개인정보처리방침") : t("CrewSync 이용약관")}</h1>
         {privacy ? (
           <>
-            <h2>1. 처리하는 정보</h2><p>계정 식별정보, 표시 이름, 항공사·베이스 공항, 일정 및 친구 연결 정보를 서비스 제공에 필요한 범위에서 처리합니다.</p>
-            <h2>2. 로스터 PDF</h2><p>원본 PDF는 사용자의 브라우저 안에서만 읽고 서버로 전송하지 않습니다. 사용자가 확인하고 등록한 최소 일정 데이터만 저장합니다.</p>
-            <h2>3. 친구 공유</h2><p>친구에게는 비행 여부, 출발·도착 공항과 시각, 휴무·교육 등 허용된 일정만 공유합니다. 기종, 호텔명, 개인 메모는 공유하지 않습니다.</p>
-            <h2>4. 결제 정보</h2><p>구독 결제는 Google Play, Apple 및 RevenueCat이 처리하며 CrewSync는 카드번호를 직접 저장하지 않습니다. 구독 상태와 만료일만 저장할 수 있습니다.</p>
-            <h2>5. 보관 및 삭제</h2><p>계정 삭제 요청 시 공유를 즉시 중단하고 복구 기간 이후 계정과 저장 데이터를 삭제합니다. 법령상 보관 의무가 있는 정보는 해당 기간 동안 분리 보관할 수 있습니다.</p>
-            <h2>6. 문의</h2><p>개인정보 관련 문의는 jhjdev1115@gmail.com으로 보내주세요.</p>
+            <h2>{t("1. 처리하는 정보")}</h2><p>{t("계정 식별정보, 표시 이름, 항공사·베이스 공항, 일정 및 친구 연결 정보를 서비스 제공에 필요한 범위에서 처리합니다.")}</p>
+            <h2>{t("2. 로스터 PDF")}</h2><p>{t("원본 PDF는 사용자의 브라우저 안에서만 읽고 서버로 전송하지 않습니다. 사용자가 확인하고 등록한 최소 일정 데이터만 저장합니다.")}</p>
+            <h2>{t("3. 친구 공유")}</h2><p>{t("친구에게는 비행 여부, 출발·도착 공항과 시각, 휴무·교육 등 허용된 일정만 공유합니다. 기종, 호텔명, 개인 메모는 공유하지 않습니다.")}</p>
+            <h2>{t("4. 결제 정보")}</h2><p>{t("구독 결제는 Google Play, Apple 및 RevenueCat이 처리하며 CrewSync는 카드번호를 직접 저장하지 않습니다. 구독 상태와 만료일만 저장할 수 있습니다.")}</p>
+            <h2>{t("5. 보관 및 삭제")}</h2><p>{t("계정 삭제 요청 시 공유를 즉시 중단하고 복구 기간 이후 계정과 저장 데이터를 삭제합니다. 법령상 보관 의무가 있는 정보는 해당 기간 동안 분리 보관할 수 있습니다.")}</p>
+            <h2>{t("6. 문의")}</h2><p>{t("개인정보 관련 문의는 jhjdev1115@gmail.com으로 보내주세요.")}</p>
           </>
         ) : (
           <>
-            <h2>1. 서비스 목적</h2><p>CrewSync는 승무원 일정 등록, 로스터 분석, 친구 간 일정 공유와 알림 기능을 제공합니다.</p>
-            <h2>2. 사용자 책임</h2><p>사용자는 업로드하거나 입력하는 로스터와 일정 정보를 이용할 권한이 있어야 하며, 회사 규정과 비밀유지 의무를 준수해야 합니다.</p>
-            <h2>3. 일정 정보</h2><p>자동 분석 결과와 항공편 정보에는 오류가 있을 수 있으므로 실제 근무 전 공식 로스터와 항공사 안내를 확인해야 합니다.</p>
-            <h2>4. Pro 구독</h2><p>Pro 기능은 스토어에 표시된 기간과 가격으로 자동 갱신될 수 있습니다. 해지하더라도 현재 결제 기간까지 이용할 수 있으며 환불은 각 스토어 정책을 따릅니다.</p>
-            <h2>5. 금지 행위</h2><p>타인의 계정·초대 코드 무단 사용, 서비스 방해, 불법 정보 저장 및 다른 사용자의 개인정보 침해를 금지합니다.</p>
-            <h2>6. 계정 종료</h2><p>사용자는 설정에서 계정 삭제를 요청할 수 있습니다. 중대한 약관 위반이나 서비스 악용이 확인되면 이용이 제한될 수 있습니다.</p>
+            <h2>{t("1. 서비스 목적")}</h2><p>{t("CrewSync는 승무원 일정 등록, 로스터 분석, 친구 간 일정 공유와 알림 기능을 제공합니다.")}</p>
+            <h2>{t("2. 사용자 책임")}</h2><p>{t("사용자는 업로드하거나 입력하는 로스터와 일정 정보를 이용할 권한이 있어야 하며, 회사 규정과 비밀유지 의무를 준수해야 합니다.")}</p>
+            <h2>{t("3. 일정 정보")}</h2><p>{t("자동 분석 결과와 항공편 정보에는 오류가 있을 수 있으므로 실제 근무 전 공식 로스터와 항공사 안내를 확인해야 합니다.")}</p>
+            <h2>{t("4. Pro 구독")}</h2><p>{t("Pro 기능은 스토어에 표시된 기간과 가격으로 자동 갱신될 수 있습니다. 해지하더라도 현재 결제 기간까지 이용할 수 있으며 환불은 각 스토어 정책을 따릅니다.")}</p>
+            <h2>{t("5. 금지 행위")}</h2><p>{t("타인의 계정·초대 코드 무단 사용, 서비스 방해, 불법 정보 저장 및 다른 사용자의 개인정보 침해를 금지합니다.")}</p>
+            <h2>{t("6. 계정 종료")}</h2><p>{t("사용자는 설정에서 계정 삭제를 요청할 수 있습니다. 중대한 약관 위반이나 서비스 악용이 확인되면 이용이 제한될 수 있습니다.")}</p>
           </>
         )}
       </article>
@@ -3361,14 +3355,14 @@ function InformationPage({
 function HelpPage({ back }: { back: () => void }) {
   return (
     <main className="screen form-screen">
-      <TopBar title="도움말 및 문의" onBack={back} />
+      <TopBar title={t("도움말 및 문의")} onBack={back} />
       <section className="screen-body detail-settings-body help-body">
-        <div className="setting-page-intro"><h1>무엇을 도와드릴까요?</h1><p>자주 묻는 내용을 확인하거나 이메일로 문의할 수 있어요.</p></div>
-        <details><summary>PDF가 분석되지 않아요</summary><p>텍스트가 포함된 원본 로스터 PDF를 선택해 주세요. 이미지로만 된 PDF는 일부 항목을 인식하지 못할 수 있습니다.</p></details>
-        <details><summary>친구 일정이 갱신되지 않아요</summary><p>화면을 다시 열거나 새로고침해 주세요. 차단 여부와 친구 연결 상태도 확인해 주세요.</p></details>
-        <details><summary>알림이 오지 않아요</summary><p>설정의 알림 항목과 휴대폰 브라우저 또는 앱의 알림 권한이 모두 켜져 있어야 합니다.</p></details>
-        <details><summary>구독을 복원하고 싶어요</summary><p>스토어 결제가 연결된 앱 버전에서는 Pro 화면의 구매 복원 기능으로 동일한 Google 또는 Apple 계정의 구독을 복원할 수 있습니다.</p></details>
-        <a className="button button-primary support-link" href="mailto:jhjdev1115@gmail.com?subject=CrewSync%20문의">이메일 문의하기</a>
+        <div className="setting-page-intro"><h1>{t("무엇을 도와드릴까요?")}</h1><p>{t("자주 묻는 내용을 확인하거나 이메일로 문의할 수 있어요.")}</p></div>
+        <details><summary>{t("PDF가 분석되지 않아요")}</summary><p>{t("텍스트가 포함된 원본 로스터 PDF를 선택해 주세요. 이미지로만 된 PDF는 일부 항목을 인식하지 못할 수 있습니다.")}</p></details>
+        <details><summary>{t("친구 일정이 갱신되지 않아요")}</summary><p>{t("화면을 다시 열거나 새로고침해 주세요. 차단 여부와 친구 연결 상태도 확인해 주세요.")}</p></details>
+        <details><summary>{t("알림이 오지 않아요")}</summary><p>{t("설정의 알림 항목과 휴대폰 브라우저 또는 앱의 알림 권한이 모두 켜져 있어야 합니다.")}</p></details>
+        <details><summary>{t("구독을 복원하고 싶어요")}</summary><p>{t("스토어 결제가 연결된 앱 버전에서는 Pro 화면의 구매 복원 기능으로 동일한 Google 또는 Apple 계정의 구독을 복원할 수 있습니다.")}</p></details>
+        <a className="button button-primary support-link" href="mailto:jhjdev1115@gmail.com?subject=CrewSync%20문의">{t("이메일 문의하기")}</a>
         <small className="support-email">jhjdev1115@gmail.com</small>
       </section>
     </main>
@@ -3378,12 +3372,12 @@ function HelpPage({ back }: { back: () => void }) {
 function AboutPage({ back, notify }: { back: () => void; notify: (message: string) => void }) {
   return (
     <main className="screen form-screen">
-      <TopBar title="앱 정보" onBack={back} />
+      <TopBar title={t("앱 정보")} onBack={back} />
       <section className="screen-body detail-settings-body about-body">
         <Logo />
-        <h1>버전 1.0.0</h1>
-        <p>승무원과 친구의 일정을 안전하고 간편하게 공유하는 캘린더입니다.</p>
-        <button className="button button-outline" onClick={() => notify("현재 최신 버전을 사용하고 있어요.")}>업데이트 확인</button>
+        <h1>{t("버전 1.0.0")}</h1>
+        <p>{t("승무원과 친구의 일정을 안전하고 간편하게 공유하는 캘린더입니다.")}</p>
+        <button className="button button-outline" onClick={() => notify(t("현재 최신 버전을 사용하고 있어요."))}>{t("업데이트 확인")}</button>
         <small>© 2026 CrewSync</small>
       </section>
     </main>
@@ -3428,7 +3422,7 @@ function Settings({
   );
   return (
     <main className="screen form-screen settings-screen">
-      <TopBar title="설정" onBack={() => go("home")} />
+      <TopBar title={t("설정")} onBack={() => go("home")} />
       <section className="screen-body settings-page-body">
         <article className="profile-summary">
           <div className="avatar avatar-large">
@@ -3442,44 +3436,45 @@ function Settings({
                 : profile.schedule_tz}
             </small>
           </span>
-          <button onClick={() => go("profile")}>프로필 수정</button>
+          <button onClick={() => go("profile")}>{t("프로필 수정")}</button>
         </article>
-        {section("구독", [
+        {section(t("구독"), [
           {
             label: "CrewSync Pro",
-            value: subscription.plan === "pro" ? "이용 중" : "무료 플랜",
+            value: subscription.plan === "pro" ? t("이용 중") : t("무료 플랜"),
             action: () => go("pro"),
           },
         ])}
-        {section("친구", [
+        {section(t("친구"), [
           {
-            label: "친구 관리",
+            label: t("친구 관리"),
             value: partner.friends.length
-              ? `${partner.friends.length}${subscription.plan === "pro" ? "명 등록됨" : `/${freeFriendLimit}명`}`
-              : "등록된 친구 없음",
+              ? `${partner.friends.length}${subscription.plan === "pro" ? t("명 등록됨") : t("/{0}명", freeFriendLimit)}`
+              : t("등록된 친구 없음"),
             action: () => go("link"),
           },
-          { label: "차단 목록", value: `${blockedCount}명`, action: () => go("blocked") },
+          { label: t("차단 목록"), value: t("{0}명", blockedCount), action: () => go("blocked") },
         ])}
-        {section("앱 설정", [
-          { label: "알림 설정", action: () => go("notifications") },
-          { label: "일정 기준 시간대", value: profile.schedule_tz, action: () => go("timezone") },
-          { label: "화면 및 접근성", action: () => go("accessibility") },
+        {section(t("앱 설정"), [
+          { label: t("알림 설정"), action: () => go("notifications") },
+          { label: t("일정 기준 시간대"), value: profile.schedule_tz, action: () => go("timezone") },
+          { label: "언어 · Language", value: lang === "en" ? "English" : "한국어", action: () => go("accessibility") },
+          { label: t("화면 및 접근성"), action: () => go("accessibility") },
         ])}
-        {section("정보 및 지원", [
-          { label: "이용약관", action: () => go("terms") },
-          { label: "개인정보처리방침", action: () => go("privacy") },
-          { label: "도움말 및 문의", action: () => go("help") },
-          { label: "앱 버전", value: "1.0.0", action: () => go("about") },
+        {section(t("정보 및 지원"), [
+          { label: t("이용약관"), action: () => go("terms") },
+          { label: t("개인정보처리방침"), action: () => go("privacy") },
+          { label: t("도움말 및 문의"), action: () => go("help") },
+          { label: t("앱 버전"), value: "1.0.0", action: () => go("about") },
         ])}
         <button className="logout-button" onClick={logout}>
-          로그아웃
+          {t("로그아웃")}
         </button>
         <button className="delete-row" onClick={() => go("delete")}>
           <span>♲</span>
           <span>
-            <strong>계정 삭제</strong>
-            <small>계정과 저장된 데이터를 삭제합니다</small>
+            <strong>{t("계정 삭제")}</strong>
+            <small>{t("계정과 저장된 데이터를 삭제합니다")}</small>
           </span>
           <b>›</b>
         </button>
@@ -3500,7 +3495,7 @@ function AccountDelete({
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const enabled = confirm.trim() === "계정 삭제" && checked;
+  const enabled = confirm.trim() === t("계정 삭제") && checked;
   const submit = async () => {
     setBusy(true);
     setError(null);
@@ -3514,37 +3509,37 @@ function AccountDelete({
   };
   return (
     <main className="screen form-screen delete-screen">
-      <TopBar title="계정 삭제" onBack={back} close />
+      <TopBar title={t("계정 삭제")} onBack={back} close />
       <section className="screen-body delete-body">
         <div className="delete-shield">▣</div>
         <div className="page-intro centered">
-          <h1>정말 계정을 삭제할까요?</h1>
+          <h1>{t("정말 계정을 삭제할까요?")}</h1>
           <p>
-            Google로 본인 확인 후 계정과 저장된 데이터가
+            {t("Google로 본인 확인 후 계정과 저장된 데이터가")}
             <br />
-            즉시 영구 삭제되며 복구할 수 없어요
+            {t("즉시 영구 삭제되며 복구할 수 없어요")}
           </p>
         </div>
         <div className="danger-info">
-          <p>✓ 모든 친구 연결이 즉시 해제돼요</p>
-          <p>✓ 초대 코드와 예약 알림이 취소돼요</p>
-          <p>✓ 프로필과 모든 일정이 완전히 삭제돼요</p>
+          <p>{t("✓ 모든 친구 연결이 즉시 해제돼요")}</p>
+          <p>{t("✓ 초대 코드와 예약 알림이 취소돼요")}</p>
+          <p>{t("✓ 프로필과 모든 일정이 완전히 삭제돼요")}</p>
         </div>
         <div className="backup-info">
           <span>☁</span>
           <span>
-            <strong>백업 데이터 안내</strong>
+            <strong>{t("백업 데이터 안내")}</strong>
             <small>
-              결제 사업자가 법령에 따라 보관하는 거래 기록은 제외될 수 있어요
+              {t("결제 사업자가 법령에 따라 보관하는 거래 기록은 제외될 수 있어요")}
             </small>
           </span>
         </div>
         <label className="field-label">
-          확인을 위해 ‘계정 삭제’를 입력하세요
+          {t("확인을 위해 ‘계정 삭제’를 입력하세요")}
           <input
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
-            placeholder="계정 삭제"
+            placeholder={t("계정 삭제")}
           />
         </label>
         <label className="check-line">
@@ -3553,7 +3548,7 @@ function AccountDelete({
             checked={checked}
             onChange={(e) => setChecked(e.target.checked)}
           />
-          <span>위 내용을 확인했어요</span>
+          <span>{t("위 내용을 확인했어요")}</span>
         </label>
         {error && <p className="auth-message" role="alert">{error}</p>}
         <button
@@ -3561,15 +3556,17 @@ function AccountDelete({
           disabled={!enabled || busy}
           onClick={submit}
         >
-          {busy ? "삭제 중…" : "계정 영구 삭제"}
+          {busy ? t("삭제 중…") : t("계정 영구 삭제")}
         </button>
         <button className="button button-ghost" onClick={back}>
-          취소
+          {t("취소")}
         </button>
       </section>
     </main>
   );
 }
+
+const subscribeNothing = () => () => {};
 
 export default function Home() {
   const [screen, setScreen] = useState<Screen>("onboarding");
@@ -3631,6 +3628,11 @@ export default function Home() {
   const primaryFriendKey = profile?.user_id
     ? `crewsync-primary-friend:${profile.user_id}`
     : null;
+  const hydrated = useSyncExternalStore(
+    subscribeNothing,
+    () => true,
+    () => false,
+  );
   const primaryFriendId = useSyncExternalStore(
     subscribePrimaryFriend,
     () => (primaryFriendKey ? window.localStorage.getItem(primaryFriendKey) : null),
@@ -3651,7 +3653,7 @@ export default function Home() {
       if (!partner.friends.some((friend) => friend.user_id === friendId)) return;
       if (primaryFriendKey) savePrimaryFriend(primaryFriendKey, friendId);
       const friend = partner.friends.find((item) => item.user_id === friendId);
-      notify(`${friend?.display_name ?? "선택한 친구"}님을 메인 시간표로 설정했어요.`);
+      notify(t("{0}님을 메인 시간표로 설정했어요.", friend?.display_name ?? t("선택한 친구")));
     },
     [notify, partner.friends, primaryFriendKey],
   );
@@ -3729,7 +3731,7 @@ export default function Home() {
       } catch (error) {
         if (!options.silent)
           notify(
-            error instanceof Error ? error.message : "일정을 불러오지 못했어요.",
+            error instanceof Error ? error.message : t("일정을 불러오지 못했어요."),
           );
       } finally {
         if (!options.silent) setLoadingDuties(false);
@@ -3753,7 +3755,7 @@ export default function Home() {
         notify(
           error instanceof Error
             ? error.message
-            : "친구 정보를 불러오지 못했어요.",
+            : t("친구 정보를 불러오지 못했어요."),
         );
     }
   }, [currentMonth, notify]);
@@ -3764,6 +3766,7 @@ export default function Home() {
 
   useEffect(() => {
     const root = document.documentElement;
+    root.lang = lang;
     root.dataset.textSize = displayPreferences.textSize;
     root.dataset.highContrast = String(displayPreferences.highContrast);
     root.dataset.reduceMotion = String(displayPreferences.reduceMotion);
@@ -3832,7 +3835,7 @@ export default function Home() {
           if (mounted) setAuthRequired(true);
         } else {
           notify(
-            error instanceof Error ? error.message : "앱을 시작하지 못했어요.",
+            error instanceof Error ? error.message : t("앱을 시작하지 못했어요."),
           );
         }
       } finally {
@@ -3912,10 +3915,10 @@ export default function Home() {
       });
       setProfile(data.profile);
       if (code) await loadPartner({ silent: true });
-      notify("프로필을 저장했어요.");
+      notify(t("프로필을 저장했어요."));
       go("home");
     } catch (error) {
-      notify(error instanceof Error ? error.message : "프로필을 저장하지 못했어요.");
+      notify(error instanceof Error ? error.message : t("프로필을 저장하지 못했어요."));
     }
   };
   const saveDuty = async (payload: DutyPayload, again: boolean) => {
@@ -3924,14 +3927,14 @@ export default function Home() {
       body: JSON.stringify(payload),
     });
     await loadMonth(currentMonth);
-    notify("일정을 안전하게 저장했어요.");
+    notify(t("일정을 안전하게 저장했어요."));
     if (!again) go("calendar");
   };
   const removeDuty = async (id: string) => {
-    if (!window.confirm("이 일정을 삭제할까요?")) return;
+    if (!window.confirm(t("이 일정을 삭제할까요?"))) return;
     await requestJson(`/api/duties/${id}`, { method: "DELETE" });
     await loadMonth(currentMonth);
-    notify("일정을 삭제했어요.");
+    notify(t("일정을 삭제했어요."));
   };
   const resetMonth = async () => {
     const data = await requestJson<{ deleted: number }>(
@@ -3939,7 +3942,7 @@ export default function Home() {
       { method: "DELETE" },
     );
     await loadMonth(currentMonth);
-    notify(`${data.deleted}개의 일정을 초기화했어요.`);
+    notify(t("{0}개의 일정을 초기화했어요.", data.deleted));
     go("calendar");
   };
   const importRoster = async (items: RosterItem[]) => {
@@ -3963,14 +3966,14 @@ export default function Home() {
       setProfile(fresh.profile);
       if (!fresh.profile.verified) {
         notify(
-          "인증되지 않았어요. 비행이 3편 이상 든 본인 로스터인지 확인해 주세요.",
+          t("인증되지 않았어요. 비행이 3편 이상 든 본인 로스터인지 확인해 주세요."),
         );
         return;
       }
     }
-    const result = [`${data.imported}개 등록`];
-    if (data.duplicates) result.push(`중복 ${data.duplicates}개 제외`);
-    if (data.incomplete) result.push(`시작 정보 없음 ${data.incomplete}개 제외`);
+    const result = [t("{0}개 등록", data.imported)];
+    if (data.duplicates) result.push(t("중복 {0}개 제외", data.duplicates));
+    if (data.incomplete) result.push(t("시작 정보 없음 {0}개 제외", data.incomplete));
     notify(result.join(" · "));
     go("calendar");
   };
@@ -3989,7 +3992,7 @@ export default function Home() {
       { method: "POST", body: JSON.stringify({ action: "create" }) },
     );
     await loadPartner();
-    notify("새 초대 코드를 만들었어요.");
+    notify(t("새 초대 코드를 만들었어요."));
     return data;
   };
   const acceptInvite = async (code: string) => {
@@ -3998,7 +4001,7 @@ export default function Home() {
       body: JSON.stringify({ action: "accept", code }),
     });
     await loadPartner();
-    notify("친구 등록을 완료했어요.");
+    notify(t("친구 등록을 완료했어요."));
   };
   const removeFriend = async (friendId: string) => {
     await requestJson("/api/invites", {
@@ -4006,7 +4009,7 @@ export default function Home() {
       body: JSON.stringify({ action: "remove", friendId }),
     });
     await loadPartner();
-    notify("친구를 삭제했어요.");
+    notify(t("친구를 삭제했어요."));
   };
   const blockFriend = async (friendId: string) => {
     await requestJson("/api/blocks", {
@@ -4014,14 +4017,14 @@ export default function Home() {
       body: JSON.stringify({ userId: friendId }),
     });
     await Promise.all([loadPartner(), loadBlockedUsers()]);
-    notify("사용자를 차단했어요.");
+    notify(t("사용자를 차단했어요."));
   };
   const unblockUser = async (userId: string) => {
     await requestJson(`/api/blocks?userId=${encodeURIComponent(userId)}`, {
       method: "DELETE",
     });
     await loadBlockedUsers();
-    notify("차단을 해제했어요.");
+    notify(t("차단을 해제했어요."));
   };
   const saveTimezone = async (timezone: string) => {
     if (!profile?.role) return;
@@ -4034,7 +4037,7 @@ export default function Home() {
       }),
     });
     setProfile(data.profile);
-    notify("일정 기준 시간대를 저장했어요.");
+    notify(t("일정 기준 시간대를 저장했어요."));
     go("settings");
   };
   const saveNotifications = async (value: NotificationState) => {
@@ -4046,7 +4049,7 @@ export default function Home() {
   };
   const deleteAccount = async () => {
     const currentUser = firebaseAuth.currentUser;
-    if (!currentUser) throw new Error("Google 로그인이 필요합니다.");
+    if (!currentUser) throw new Error(t("Google 로그인이 필요합니다."));
     const credential = await reauthenticateWithGoogle(currentUser);
     await requestJson("/api/account", { method: "DELETE" });
     await deleteUser(credential.user);
@@ -4054,7 +4057,7 @@ export default function Home() {
     setDuties([]);
     setPartner({ invite: null, friends: [], friendDuties: [] });
     setScreen("onboarding");
-    notify("CrewSync 계정과 저장된 데이터가 삭제되었습니다.");
+    notify(t("CrewSync 계정과 저장된 데이터가 삭제되었습니다."));
   };
   const logout = () => {
     void signOutEverywhere();
@@ -4068,7 +4071,7 @@ export default function Home() {
     return (
       <div className="site-shell">
         <div className="app-frame">
-          <LoadingScreen />
+          <LoadingScreen showText={hydrated} />
         </div>
       </div>
     );
@@ -4316,18 +4319,18 @@ export default function Home() {
       <aside className="desktop-context">
         <Logo compact />
         <h2>
-          서로의 일정을,
-          <br />더 가깝게.
+          {t("서로의 일정을,")}
+          <br />{t("더 가깝게.")}
         </h2>
         <p>
-          실시간으로 저장되는
+          {t("실시간으로 저장되는")}
           <br />
-          안전한 승무원 스케줄 캘린더
+          {t("안전한 승무원 스케줄 캘린더")}
         </p>
         <div className="desktop-badges">
-          <span>영구 저장</span>
-          <span>친구 시간표 공유</span>
-          <span>사용자별 보호</span>
+          <span>{t("영구 저장")}</span>
+          <span>{t("친구 시간표 공유")}</span>
+          <span>{t("사용자별 보호")}</span>
         </div>
       </aside>
       <div className="app-frame">

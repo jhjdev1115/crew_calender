@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import {
@@ -24,7 +25,7 @@ export async function analyzeRosterPdfLocally(file: File): Promise<LocalRosterAn
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (new TextDecoder("latin1").decode(bytes.slice(0, 5)) !== "%PDF-") {
     wipeBytes(bytes);
-    throw new Error("올바른 PDF 파일인지 확인해주세요.");
+    throw new Error(t("올바른 PDF 파일인지 확인해주세요."));
   }
 
   const task = getDocument({ data: bytes, isEvalSupported: false });
