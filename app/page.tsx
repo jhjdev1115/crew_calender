@@ -3208,8 +3208,8 @@ function ProPage({
         ) : (
           <>
             <article className="pro-plan-card">
-              <span>CREWSYNC PRO</span>
-              <strong>{t("월 3,900원")}</strong>
+              <span>ROLOO PRO</span>
+              <strong>{t("월 4,400원")}</strong>
               <small>{t("언제든 스토어에서 해지할 수 있어요")}</small>
             </article>
             <button

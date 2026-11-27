@@ -353,7 +353,7 @@ export const en: Record<string, string> = {
   "구매 내역을 확인했어요.": "Purchases restored.",
   "구매 복원": "Restore purchases",
   "구독은 기간이 끝나기 24시간 전까지 해지하지 않으면 같은 금액으로 자동 갱신돼요. 해지는 App Store 계정 설정의 구독에서 할 수 있어요.": "The subscription renews automatically at the same price unless cancelled at least 24 hours before the period ends. Cancel in Subscriptions in your App Store account settings.",
-  "월 3,900원": "₩3,900 / month",
+  "월 4,400원": "₩4,400 / month",
   "언제든 스토어에서 해지할 수 있어요": "Cancel anytime in the store",
   "지금은 iOS 앱에서 구독할 수 있어요. 다른 기기는 준비 중이에요.": "Subscriptions are available in the iOS app for now. Other devices are coming.",
   "차단 목록": "Blocked users",
