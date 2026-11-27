@@ -39,6 +39,10 @@
     document.getElementById("h").innerHTML = q.get("h");
     document.getElementById("s").innerHTML = q.get("s");
     document.getElementById("img").src = "../" + q.get("img");
+    // 1290px 기준으로 그린 뒤 요청한 크기(w×h)에 맞춰 축소, 남는 세로는 배경으로 채운다
+    const w = Number(q.get("w") || 1290), h = Number(q.get("h2") || 2796), z = w / 1290;
+    document.body.style.zoom = z;
+    document.body.style.height = h / z + "px";
   </script>
 </body>
 </html>
