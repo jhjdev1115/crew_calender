@@ -27,8 +27,10 @@ import {
 } from "./native-purchases";
 import {
   isNativeApp,
+  isUnverifiedEmailUser,
   reauthenticate,
   signInWithApple,
+  signInWithEmail,
   signInWithGoogle,
   signOutEverywhere,
 } from "./native-auth";
@@ -587,6 +589,8 @@ function authMessage(error: unknown) {
       ? String(error.code)
       : "";
   if (code.includes("invalid-credential")) return t("이메일 또는 비밀번호를 확인해주세요.");
+  if (code.includes("email-not-verified"))
+    return t("인증 메일을 보냈어요. 메일의 링크를 누른 뒤 다시 로그인해주세요.");
   if (code.includes("email-already-in-use")) return t("이미 가입된 이메일이에요.");
   if (code.includes("weak-password")) return t("비밀번호는 6자 이상으로 입력해주세요.");
   if (code.includes("invalid-email")) return t("이메일 형식을 확인해주세요.");
@@ -617,6 +621,9 @@ function LoginScreen({
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
 
   const login = async (signIn: () => Promise<unknown>) => {
     setBusy(true);
@@ -646,6 +653,39 @@ function LoginScreen({
         <button className="button button-google" disabled={busy} onClick={() => login(signInWithGoogle)}>
           <span className="google-g">G</span>{t("Google로 계속하기")}
         </button>
+        {emailOpen ? (
+          <form
+            className="email-auth-card"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void login(() => signInWithEmail(email.trim(), password));
+            }}
+          >
+            <input
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder={t("이메일")}
+              aria-label={t("이메일")}
+            />
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder={t("비밀번호")}
+              aria-label={t("비밀번호")}
+            />
+            <button className="button button-primary" disabled={busy || !email.trim() || !password}>
+              {t("로그인")}
+            </button>
+          </form>
+        ) : (
+          <div className="email-auth-links">
+            <button type="button" onClick={() => setEmailOpen(true)}>{t("이메일로 로그인")}</button>
+          </div>
+        )}
         {message && <p className="auth-message" role="status">{message}</p>}
         <p className="legal">
           {t("계속하면")} <button type="button" onClick={onTerms}>{t("이용약관")}</button> {t("및")}{" "}
@@ -3807,7 +3847,9 @@ export default function Home() {
       }, 0);
       return () => window.clearTimeout(timer);
     }
-    return onAuthStateChanged(firebaseAuth, (user) => {
+    return onAuthStateChanged(firebaseAuth, (nextUser) => {
+      // 인증 전 이메일 계정은 서버가 거절하므로 로그인 안 된 상태로 둔다
+      const user = nextUser && isUnverifiedEmailUser(nextUser) ? null : nextUser;
       setAuthUser(user);
       setAuthRequired(!user);
       setReady(!user);
@@ -4067,7 +4109,9 @@ export default function Home() {
   const deleteAccount = async () => {
     const currentUser = firebaseAuth.currentUser;
     if (!currentUser) throw new Error(t("로그인이 필요합니다."));
-    const credential = await reauthenticate(currentUser);
+    const credential = await reauthenticate(currentUser, () =>
+      window.prompt(t("계정을 삭제하려면 비밀번호를 다시 입력해주세요.")),
+    );
     await requestJson("/api/account", { method: "DELETE" });
     await deleteUser(credential.user);
     setProfile(null);

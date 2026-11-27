@@ -59,7 +59,9 @@ export default function DeleteAccountPage() {
     setBusy(true);
     setMessage(null);
     try {
-      const credential = await reauthenticate(user);
+      const credential = await reauthenticate(user, () =>
+        window.prompt("계정을 삭제하려면 비밀번호를 다시 입력해주세요."),
+      );
       const token = await credential.user.getIdToken();
       const response = await fetch("/api/account", {
         method: "DELETE",
