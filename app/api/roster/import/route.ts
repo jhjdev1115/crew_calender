@@ -1,6 +1,7 @@
 import {
   FREE_ROSTER_IMPORTS,
   freeRosterImportsLeft,
+  isVerifiedCrew,
   getSubscription,
   prepareRequest,
   rows,
@@ -77,6 +78,22 @@ function existingKey(item: ExistingDuty) {
   });
 }
 
+const MIN_FLIGHTS_TO_VERIFY = 3;
+
+// 일정 내용만으로 만든 단방향 해시. 원본 일정을 되돌려 알 수 없고 같은 로스터인지만 비교한다.
+async function rosterHash(
+  items: { type: string; startDate: string; startAt: string; flightNo: string; depAirport: string; arrAirport: string }[],
+) {
+  const text = items
+    .map((item) =>
+      [item.type, item.startDate, item.startAt, item.flightNo, item.depAirport, item.arrAirport].join("|"),
+    )
+    .sort()
+    .join("\n");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export async function POST(request: Request) {
   try {
     const context = await prepareRequest(request);
@@ -93,7 +110,9 @@ export async function POST(request: Request) {
 
     const subscription = await getSubscription(context.db, context.user.userId);
     const free = subscription.plan !== "pro";
-    if (free && (await freeRosterImportsLeft(context.db, context.user.userId)) <= 0)
+    // 인증 전에는 횟수를 따지지 않는다. 안 그러면 인증에 실패한 계정이 영영 못 들어온다.
+    const verified = await isVerifiedCrew(context.db, context.user.userId);
+    if (free && verified && (await freeRosterImportsLeft(context.db, context.user.userId)) <= 0)
       return Response.json(
         {
           error: `무료 로스터 등록 ${FREE_ROSTER_IMPORTS}회를 모두 사용했어요. Pro에서 계속 쓸 수 있어요.`,
@@ -169,6 +188,23 @@ export async function POST(request: Request) {
       }];
     });
 
+    const now = new Date().toISOString();
+    // 인증 전 승무원만 계정당 로스터 하나를 인증 근거(지문)로 남긴다.
+    // 일정이 전부 중복이어도 남겨야, 같은 계정이 같은 로스터를 다시 올려 인증받을 수 있다.
+    // 다른 계정이 먼저 쓴 로스터는 hash가 겹쳐 무시된다. 한두 줄짜리는 누구와도 겹칠 수 있어서 쓰지 않는다.
+    let countsAsImport = verified;
+    const flights = normalized.filter((item) => item.type === "flight").length;
+    if (!verified && flights >= MIN_FLIGHTS_TO_VERIFY) {
+      const claimed = await context.db
+        .prepare(
+          `INSERT OR IGNORE INTO roster_fingerprints (hash, user_id, created_at)
+           SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM roster_fingerprints WHERE user_id = ?)`,
+        )
+        .bind(await rosterHash(normalized), context.user.userId, now, context.user.userId)
+        .run();
+      countsAsImport = claimed.meta.changes === 1;
+    }
+
     const existing = rows(
       await context.db
         .prepare(
@@ -205,7 +241,6 @@ export async function POST(request: Request) {
         month,
       });
 
-    const now = new Date().toISOString();
     const statements = fresh.map((item) => {
       const firstDate = item.startDate || item.startAt.slice(0, 10);
       const rosterMonth = `${firstDate.slice(0, 7)}-01`;
@@ -235,12 +270,16 @@ export async function POST(request: Request) {
           now,
         );
     });
-    // 실제로 일정이 등록된 경우에만 무료 횟수를 쓴다
+    // 실제로 일정이 등록된 경우에만 무료 횟수를 쓴다. 인증 전 실패한 시도는 세지 않는다.
     await context.db.batch([
       ...statements,
-      context.db
-        .prepare("INSERT INTO roster_imports (id, user_id, created_at) VALUES (?, ?, ?)")
-        .bind(crypto.randomUUID(), context.user.userId, now),
+      ...(countsAsImport
+        ? [
+            context.db
+              .prepare("INSERT INTO roster_imports (id, user_id, created_at) VALUES (?, ?, ?)")
+              .bind(crypto.randomUUID(), context.user.userId, now),
+          ]
+        : []),
     ]);
     await notifyPartnerRosterChanged(context.db, context.user.userId);
     return Response.json({

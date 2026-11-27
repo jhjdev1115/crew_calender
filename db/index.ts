@@ -202,6 +202,15 @@ async function initializeDatabase() {
       user_id TEXT NOT NULL REFERENCES profiles(user_id),
       created_at TEXT NOT NULL
     )`),
+    // 같은 로스터로 여러 계정이 승무원 인증을 받지 못하게, 먼저 등록한 계정만 남긴다
+    db.prepare(`CREATE TABLE IF NOT EXISTS roster_fingerprints (
+      hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES profiles(user_id),
+      created_at TEXT NOT NULL
+    )`),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_roster_fingerprints_user ON roster_fingerprints(user_id)",
+    ),
     db.prepare(`CREATE TABLE IF NOT EXISTS push_subscriptions (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES profiles(user_id),

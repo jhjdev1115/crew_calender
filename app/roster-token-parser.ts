@@ -189,9 +189,17 @@ export function analyzeRosterTokens(tokens: PdfToken[]): LocalRosterAnalysis {
   const headers = tokens.filter((token) => /^\d{2}[A-Za-z]{3}$/.test(token.text.trim()));
   const grouped = new Map<string, PdfToken[]>();
 
+  // 일정표 아래의 STATISTICS·호텔·교육 안내표는 날짜 칸이 아니다. 거기 적힌 "GROUND" 같은 단어가 교육으로 잡히지 않게 자른다.
+  const tableFloor = new Map<number, number>();
+  for (const token of tokens) {
+    if (!/^(STATISTICS|CREW MESSAGE|HOTEL DETAILS|TRAINING DETAILS)$/i.test(token.text.trim())) continue;
+    tableFloor.set(token.page, Math.max(tableFloor.get(token.page) ?? -Infinity, token.y));
+  }
+
   for (const token of tokens) {
     const header = nearestHeader(token, headers);
     if (!header || token.y >= header.y || token.text === header.text) continue;
+    if (token.y <= (tableFloor.get(token.page) ?? -Infinity)) continue;
     const key = `${header.page}:${header.text}:${header.x.toFixed(1)}`;
     const list = grouped.get(key) ?? [];
     list.push(token);

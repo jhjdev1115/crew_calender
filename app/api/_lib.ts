@@ -50,6 +50,23 @@ export async function getSubscription(
     : { ...row, plan: "free" };
 }
 
+// 인증을 도입하기 전에 가입한 계정은 그대로 승무원으로 인정한다
+const VERIFICATION_STARTED = "2026-11-23";
+
+// 승무원 인증 = 다른 계정이 먼저 쓰지 않은 로스터를 등록한 승무원
+export async function isVerifiedCrew(db: D1Database, userId: string) {
+  const row = await db
+    .prepare(
+      `SELECT 1 FROM profiles p WHERE p.user_id = ? AND p.role = 'crew' AND (
+         EXISTS(SELECT 1 FROM roster_fingerprints f WHERE f.user_id = p.user_id) OR
+         p.created_at < ?
+       )`,
+    )
+    .bind(userId, VERIFICATION_STARTED)
+    .first();
+  return Boolean(row);
+}
+
 export const FREE_ROSTER_IMPORTS = 2;
 
 export async function freeRosterImportsLeft(db: D1Database, userId: string) {

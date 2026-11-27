@@ -1,4 +1,4 @@
-import { apiError, prepareRequest } from "../_lib";
+import { apiError, isVerifiedCrew, prepareRequest } from "../_lib";
 
 type ProfileRow = {
   user_id: string;
@@ -21,7 +21,12 @@ export async function GET(request: Request) {
       )
       .bind(context.user.userId)
       .first<ProfileRow>();
-    return Response.json({ profile });
+    return Response.json({
+      profile: profile && {
+        ...profile,
+        verified: await isVerifiedCrew(context.db, context.user.userId),
+      },
+    });
   } catch (error) {
     return apiError(error, "프로필을 불러오지 못했어요.");
   }
@@ -54,6 +59,28 @@ export async function PUT(request: Request) {
         { error: "올바른 시간대를 선택해주세요." },
         { status: 422 },
       );
+    }
+    // 친구 계정은 승무원이 보낸 초대 코드로 연결된 뒤에만 만들 수 있다
+    if (role === "partner") {
+      const allowed = await context.db
+        .prepare(
+          `SELECT 1 FROM profiles me WHERE me.user_id = ? AND (
+             me.role = 'partner' OR EXISTS(
+               SELECT 1 FROM connections c
+               JOIN profiles p ON p.user_id = CASE
+                 WHEN c.user_low_id = me.user_id THEN c.user_high_id ELSE c.user_low_id END
+               WHERE (c.user_low_id = me.user_id OR c.user_high_id = me.user_id)
+                 AND c.status = 'active' AND p.role = 'crew'
+             )
+           )`,
+        )
+        .bind(context.user.userId)
+        .first();
+      if (!allowed)
+        return Response.json(
+          { error: "승무원에게 받은 초대 코드가 필요해요." },
+          { status: 403 },
+        );
     }
     const now = new Date().toISOString();
     await context.db

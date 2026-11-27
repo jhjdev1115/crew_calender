@@ -11,7 +11,9 @@ function watchProblems(page: Page) {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(`화면 크래시: ${error.message}`));
   page.on("console", (message) => {
-    if (message.type() === "error") problems.push(`console.error: ${message.text()}`);
+    // "Failed to load resource"는 의도된 4xx에도 브라우저가 찍는 줄. 5xx는 아래 response에서 따로 잡는다.
+    if (message.type() === "error" && !message.text().startsWith("Failed to load resource"))
+      problems.push(`console.error: ${message.text()}`);
   });
   page.on("response", (response) => {
     // 503은 "푸시 서버 키 미설정" 같은 의도된 설정 안내라서 제외
@@ -25,7 +27,17 @@ function watchProblems(page: Page) {
   return problems;
 }
 
-async function onboard(page: Page, role: "승무원" | "친구", name: string) {
+// 승무원 인증용 로스터 (비행 3편). E2E에는 실제 PDF가 없어서 등록 API로 바로 보낸다.
+const verifyRoster = [3, 6, 9].map((day) => ({
+  type: "flight",
+  startAt: `2026-11-0${day}T08:30`,
+  endAt: `2026-11-0${day}T13:10`,
+  flightNo: `10${day}`,
+  depAirport: "DOH",
+  arrAirport: "LHR",
+}));
+
+async function fillProfile(page: Page, role: "승무원" | "친구", name: string) {
   await page.goto("/");
   await page.getByRole("button", { name: "CrewSync 시작하기" }).click();
   await expect(page.getByRole("heading", { name: "어떻게 사용하시나요?" })).toBeVisible();
@@ -37,7 +49,16 @@ async function onboard(page: Page, role: "승무원" | "친구", name: string) {
   await page.getByRole("button", { name: "다음", exact: true }).click();
   await expect(page.getByRole("heading", { name: "기본 정보를 알려주세요" })).toBeVisible();
   await page.getByLabel("표시 이름").fill(name);
+}
+
+/** 승무원 온보딩 → 인증 화면 확인 → 로스터 등록으로 인증 → 메인 화면 */
+async function onboard(page: Page, name: string) {
+  await fillProfile(page, "승무원", name);
   await page.getByRole("button", { name: "시작하기", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "내 로스터 PDF로 승무원 인증을 해주세요" })).toBeVisible();
+  const imported = await page.request.post("/api/roster/import", { data: { items: verifyRoster } });
+  expect(imported.ok(), `인증용 로스터 등록 실패 (${imported.status()})`).toBe(true);
+  await page.reload();
   await expect(page.getByRole("navigation", { name: "주요 메뉴" })).toBeVisible();
 }
 
@@ -63,24 +84,30 @@ test.afterEach(() => {
 });
 
 test("첫 실행 → 승무원 온보딩 → 캘린더 진입", async ({ page }) => {
-  await onboard(page, "승무원", "테스트승무원");
+  await onboard(page, "테스트승무원");
   await openTab(page, "캘린더");
   await expect(page.getByRole("button", { name: "다음 달" })).toBeVisible();
 });
 
-test("친구(partner) 역할로도 온보딩 가능", async ({ page }) => {
-  await onboard(page, "친구", "테스트친구");
+test("친구(partner)는 초대 코드 없이 시작할 수 없고, 틀린 코드는 안내만 한다", async ({ page }) => {
+  await fillProfile(page, "친구", "테스트친구");
+  const start = page.getByRole("button", { name: "시작하기", exact: true });
+  await expect(start).toBeDisabled();
+  await page.getByLabel("승무원 초대 코드").fill("ABCD-EFGH");
+  await start.click();
+  await expect(page.getByText("사용할 수 없는 코드예요.")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "주요 메뉴" })).toHaveCount(0);
 });
 
 test("새로고침해도 온보딩을 다시 보여주지 않는다", async ({ page }) => {
-  await onboard(page, "승무원", "새로고침");
+  await onboard(page, "새로고침");
   await page.reload();
   await expect(page.getByRole("navigation", { name: "주요 메뉴" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "어떻게 사용하시나요?" })).toHaveCount(0);
 });
 
 test("하단 탭(홈/캘린더/후기/친구)·설정 이동 시 크래시·에러 없음", async ({ page }) => {
-  await onboard(page, "승무원", "탭이동");
+  await onboard(page, "탭이동");
   const nav = page.getByRole("navigation", { name: "주요 메뉴" });
   for (const tab of ["친구", "설정", "캘린더", "후기", "설정", "친구", "홈"] as const) {
     await openTab(page, tab);
@@ -89,7 +116,7 @@ test("하단 탭(홈/캘린더/후기/친구)·설정 이동 시 크래시·에�
 });
 
 test("달 이동을 빠르게 연타해도 에러 없음", async ({ page }) => {
-  await onboard(page, "승무원", "달이동");
+  await onboard(page, "달이동");
   await openTab(page, "캘린더");
   const next = page.getByRole("button", { name: "다음 달" });
   const prev = page.getByRole("button", { name: "이전 달" });
@@ -109,7 +136,7 @@ test("이름 입력칸은 20자에서 막힌다", async ({ page }) => {
 });
 
 test("가로 스크롤(화면 넘침)이 생기지 않는다", async ({ page }) => {
-  await onboard(page, "승무원", "레이아웃");
+  await onboard(page, "레이아웃");
   for (const tab of ["홈", "캘린더", "후기", "친구", "설정"] as const) {
     await openTab(page, tab);
     const overflow = await page.evaluate(

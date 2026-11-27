@@ -259,19 +259,30 @@ test("splits free and Pro with server-verified RevenueCat subscriptions", async 
 });
 
 test("offers anonymous crew-written city reviews with reporting", async () => {
-  const [page, reviewsRoute, accountRoute, cities] = await Promise.all([
-    readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/reviews/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/account/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/cities.ts", import.meta.url), "utf8"),
-  ]);
+  const [page, reviewsRoute, accountRoute, cities, lib, importRoute, profileRoute] =
+    await Promise.all(
+      [
+        "../app/page.tsx",
+        "../app/api/reviews/route.ts",
+        "../app/api/account/route.ts",
+        "../app/cities.ts",
+        "../app/api/_lib.ts",
+        "../app/api/roster/import/route.ts",
+        "../app/api/profile/route.ts",
+      ].map((path) => readFile(new URL(path, import.meta.url), "utf8")),
+    );
 
   assert.match(page, /function Community/);
   assert.match(page, /function CityReviews/);
   assert.match(page, /tab\("community", "community", "후기"\)/);
   assert.match(cities, /code: "DOH", city: "도하", country: "카타르", continent: "아시아"/);
   assert.match(page, /continents\.map/);
-  assert.match(reviewsRoute, /profile\?\.role !== "crew"/);
+  // 후기 작성은 로스터로 인증된 승무원만. 같은 로스터는 먼저 등록한 계정만 인증된다.
+  assert.match(reviewsRoute, /!\(await isVerifiedCrew\(/);
+  assert.match(lib, /p\.role = 'crew' AND \(/);
+  assert.match(importRoute, /INSERT OR IGNORE INTO roster_fingerprints/);
+  assert.match(profileRoute, /승무원에게 받은 초대 코드가 필요해요/);
+  assert.match(accountRoute, /DELETE FROM roster_fingerprints WHERE user_id = \?/);
   assert.match(reviewsRoute, /REPORTS_TO_HIDE = 3/);
   assert.match(reviewsRoute, /ON CONFLICT\(user_id, airport\) DO UPDATE/);
   // 익명: 응답 SELECT 절에 작성자 식별 컬럼을 그대로 내보내지 않는다

@@ -82,6 +82,7 @@ type Profile = {
   base_airport: string | null;
   schedule_tz: string;
   deletion_requested_at: string | null;
+  verified?: boolean;
 };
 type Duty = {
   id: string;
@@ -701,23 +702,26 @@ function RoleSelection({
 function ProfileSetup({
   role,
   initialName,
+  needsCode,
   next,
   back,
 }: {
   role: Role;
   initialName: string;
-  next: (name: string, timezone: string) => Promise<void>;
+  needsCode: boolean;
+  next: (name: string, timezone: string, code: string) => Promise<void>;
   back: () => void;
 }) {
   const [name, setName] = useState(
     initialName || (role === "crew" ? "지원" : "민수"),
   );
   const [saving, setSaving] = useState(false);
+  const [code, setCode] = useState("");
   const timezone = role === "crew" ? "Asia/Qatar" : "Asia/Seoul";
   const submit = async () => {
     setSaving(true);
     try {
-      await next(name, timezone);
+      await next(name, timezone, needsCode ? code : "");
     } finally {
       setSaving(false);
     }
@@ -742,6 +746,18 @@ function ProfileSetup({
             onChange={(e) => setName(e.target.value)}
           />
         </label>
+        {needsCode && (
+          <label className="field-label">
+            승무원 초대 코드
+            <input
+              value={code}
+              maxLength={9}
+              autoCapitalize="characters"
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder="승무원 친구에게 받은 코드 8자리"
+            />
+          </label>
+        )}
         {role === "crew" && (
           <>
             <label className="field-label">
@@ -768,7 +784,7 @@ function ProfileSetup({
       <div className="sticky-action">
         <button
           className="button button-primary"
-          disabled={!name.trim() || saving}
+          disabled={!name.trim() || saving || (needsCode && !code.trim())}
           onClick={submit}
         >
           {saving ? "저장 중…" : "시작하기"}
@@ -917,9 +933,22 @@ type Review = {
   mine: boolean;
 };
 const fetchReviews = (code: string) =>
-  requestJson<{ reviews: Review[] }>(`/api/reviews?airport=${code}`);
+  requestJson<{ reviews: Review[]; canWrite: boolean }>(
+    `/api/reviews?airport=${code}`,
+  );
 const stars = (rating: number) => "★".repeat(rating) + "☆".repeat(5 - rating);
 
+const openBeforeVerified = new Set<Screen>([
+  "onboarding",
+  "role",
+  "profile",
+  "settings",
+  "delete",
+  "terms",
+  "privacy",
+  "help",
+  "about",
+]);
 type Logbook = { duties: Duty[]; locked: boolean; now: number };
 function logbookStats(data: Logbook, base: string | null) {
   // 로스터에는 앞으로의 비행도 있어서, 이미 끝난 것만 기록으로 센다
@@ -1240,11 +1269,13 @@ function CityReviews({
   code,
   role,
   back,
+  goRoster,
   notify,
 }: {
   code: string;
   role: Role;
   back: () => void;
+  goRoster: () => void;
   notify: (message: string) => void;
 }) {
   const city = cityByCode.get(code);
@@ -1252,12 +1283,14 @@ function CityReviews({
   const [rating, setRating] = useState(0);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [canWrite, setCanWrite] = useState(false);
   useEffect(() => {
     let mounted = true;
     fetchReviews(code)
       .then((data) => {
         if (!mounted) return;
         setReviews(data.reviews);
+        setCanWrite(data.canWrite);
         const own = data.reviews.find((item) => item.mine);
         if (own) {
           setRating(own.rating);
@@ -1304,7 +1337,7 @@ function CityReviews({
                 : "아직 후기가 없어요. 첫 후기를 남겨보세요."}
           </small>
         </div>
-        {role === "crew" ? (
+        {canWrite ? (
           <section className="agenda review-form">
             <h2>{mine ? "내 후기 고치기" : "후기 쓰기"}</h2>
             <div role="radiogroup" aria-label="별점">
@@ -1345,8 +1378,18 @@ function CityReviews({
               {mine ? "후기 고치기" : "익명으로 등록"}
             </button>
           </section>
+        ) : role === "crew" && reviews ? (
+          <div className="log-lock">
+            <strong>승무원 인증이 필요해요</strong>
+            <p>내 로스터 PDF를 한 번 등록하면 후기를 쓸 수 있어요.</p>
+            <button className="button button-primary" onClick={goRoster}>
+              로스터 PDF 등록
+            </button>
+          </div>
         ) : (
-          <p className="agenda-empty">후기는 승무원 계정만 쓸 수 있어요.</p>
+          role !== "crew" && (
+            <p className="agenda-empty">후기는 승무원 계정만 쓸 수 있어요.</p>
+          )
         )}
         {reviews?.map((item) => (
           <article className="agenda review-card" key={item.id}>
@@ -2007,11 +2050,13 @@ function RosterImport({
   importItems,
   freeLeft,
   goPro,
+  verifying = false,
 }: {
   back: () => void;
   importItems: (items: RosterItem[]) => Promise<void>;
   freeLeft: number | null;
   goPro: () => void;
+  verifying?: boolean;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [analysis, setAnalysis] = useState<RosterAnalysis | null>(null);
@@ -2118,11 +2163,19 @@ function RosterImport({
 
   return (
     <main className="screen form-screen roster-screen">
-      <TopBar title="보안 로스터 분석" onBack={back} />
+      <TopBar title={verifying ? "승무원 인증" : "보안 로스터 분석"} onBack={back} />
       <section className="screen-body roster-body">
         <div className="page-intro">
-          <h1>로스터 PDF를 일정으로 바꿔드려요</h1>
-          <p>PDF를 기기 안에서 읽고 비행·휴무·교육만 안전하게 정리해요</p>
+          <h1>
+            {verifying
+              ? "내 로스터 PDF로 승무원 인증을 해주세요"
+              : "로스터 PDF를 일정으로 바꿔드려요"}
+          </h1>
+          <p>
+            {verifying
+              ? "비행이 3편 이상 든 본인 로스터를 등록하면 바로 시작할 수 있어요. 다른 계정이 이미 등록한 로스터로는 인증되지 않아요."
+              : "PDF를 기기 안에서 읽고 비행·휴무·교육만 안전하게 정리해요"}
+          </p>
         </div>
         <label
           className={`roster-dropzone ${dragging ? "dragging" : ""} ${file ? "has-file" : ""}`}
@@ -3838,14 +3891,32 @@ export default function Home() {
     };
   }, [authRequired, profile?.role, ready]);
 
-  const saveProfile = async (name: string, timezone: string) => {
-    const data = await requestJson<{ profile: Profile }>("/api/profile", {
-      method: "PUT",
-      body: JSON.stringify({ displayName: name, role, scheduleTz: timezone }),
-    });
-    setProfile(data.profile);
-    notify("프로필을 저장했어요.");
-    go("home");
+  const mustVerify = profile?.role === "crew" && !profile.verified;
+  const saveProfile = async (name: string, timezone: string, code: string) => {
+    try {
+      let inviteError: unknown;
+      if (code) {
+        // 코드를 이미 쓴 뒤 다시 시도한 경우에도 프로필 저장은 이어서 해본다
+        await requestJson("/api/invites", {
+          method: "POST",
+          body: JSON.stringify({ action: "accept", code }),
+        }).catch((error) => {
+          inviteError = error;
+        });
+      }
+      const data = await requestJson<{ profile: Profile }>("/api/profile", {
+        method: "PUT",
+        body: JSON.stringify({ displayName: name, role, scheduleTz: timezone }),
+      }).catch((error) => {
+        throw inviteError ?? error;
+      });
+      setProfile(data.profile);
+      if (code) await loadPartner({ silent: true });
+      notify("프로필을 저장했어요.");
+      go("home");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "프로필을 저장하지 못했어요.");
+    }
   };
   const saveDuty = async (payload: DutyPayload, again: boolean) => {
     await requestJson("/api/duties", {
@@ -3887,6 +3958,16 @@ export default function Home() {
     if (targetMonth !== currentMonth) setCurrentMonth(targetMonth);
     await loadMonth(targetMonth);
     await refreshSubscription(false).catch(() => undefined);
+    if (mustVerify) {
+      const fresh = await requestJson<{ profile: Profile }>("/api/profile");
+      setProfile(fresh.profile);
+      if (!fresh.profile.verified) {
+        notify(
+          "인증되지 않았어요. 비행이 3편 이상 든 본인 로스터인지 확인해 주세요.",
+        );
+        return;
+      }
+    }
     const result = [`${data.imported}개 등록`];
     if (data.duplicates) result.push(`중복 ${data.duplicates}개 제외`);
     if (data.incomplete) result.push(`시작 정보 없음 ${data.incomplete}개 제외`);
@@ -4025,6 +4106,17 @@ export default function Home() {
     partner.friends[0]?.user_id ??
     null;
   const renderScreen = () => {
+    // 인증 전 승무원은 로스터 등록과 계정 관리 화면만 쓸 수 있다
+    if (mustVerify && !openBeforeVerified.has(screen))
+      return (
+        <RosterImport
+          verifying
+          back={() => go("settings")}
+          importItems={importRoster}
+          freeLeft={null}
+          goPro={() => go("pro")}
+        />
+      );
     switch (screen) {
       case "onboarding":
         return (
@@ -4048,6 +4140,11 @@ export default function Home() {
           <ProfileSetup
             role={role}
             initialName={safeProfile.display_name}
+            needsCode={
+              role === "partner" &&
+              safeProfile.role !== "partner" &&
+              !partner.friends.some((friend) => friend.role === "crew")
+            }
             next={saveProfile}
             back={() => (safeProfile.role ? go("settings") : go("role"))}
           />
@@ -4091,6 +4188,7 @@ export default function Home() {
             code={selectedCity}
             role={role}
             back={() => go("community")}
+            goRoster={() => go("roster")}
             notify={notify}
           />
         );

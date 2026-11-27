@@ -35,6 +35,20 @@ describe("analyzeRosterTokens — 로스터 PDF 토큰 해석", () => {
     expect(result.summary).toBe("비행 0개 · 휴무 1개 · 교육 1개");
   });
 
+  test("일정표 아래 STATISTICS 표의 GROUND는 교육이 아니다", () => {
+    nextX = 100;
+    const flightColumn = column("06NOV", ["846", "DOH", "05:18", "HKT", "11:42"]);
+    const x = flightColumn[0].x;
+    const result = analyzeRosterTokens([
+      ...nov(),
+      ...flightColumn,
+      { page: 1, text: "STATISTICS", x: 10, y: 521, width: 60 },
+      { page: 1, text: "GROUND", x, y: 504, width: 24 },
+      { page: 1, text: "DAYS", x, y: 495, width: 24 },
+    ]);
+    expect(result.items.map((item) => item.type)).toEqual(["flight"]);
+  });
+
   test("같은 날 도착하는 비행", () => {
     nextX = 100;
     const [flight] = analyzeRosterTokens([

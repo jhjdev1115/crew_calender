@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import * as profile from "../../app/api/profile/route";
 import { call, crew, partner, tokenFor } from "../helpers/api";
+import { onboard } from "../helpers/scenario";
 
 describe("인증 (getRequestUser)", () => {
   test("토큰 없이 실서버 호스트로 오면 401", async () => {
@@ -61,8 +62,7 @@ describe("프로필 저장 (PUT /api/profile)", () => {
   });
 
   test("친구(partner)는 항공사 정보가 없고 기본 시간대는 서울", async () => {
-    const result = await put({ displayName: "민지", role: "partner" }, partner);
-    expect(result.json.profile).toMatchObject({
+    expect(await onboard(partner, "partner")).toMatchObject({
       role: "partner",
       airline: null,
       schedule_tz: "Asia/Seoul",

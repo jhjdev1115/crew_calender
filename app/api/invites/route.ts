@@ -1,6 +1,7 @@
 import {
   apiError,
   hashInviteCode,
+  isVerifiedCrew,
   activeFriendCount,
   getSubscription,
   monthBounds,
@@ -102,6 +103,15 @@ export async function POST(request: Request) {
     };
 
     if (body.action === "create") {
+      const me = await context.db
+        .prepare("SELECT role FROM profiles WHERE user_id = ?")
+        .bind(context.user.userId)
+        .first<{ role: string | null }>();
+      if (me?.role === "crew" && !(await isVerifiedCrew(context.db, context.user.userId)))
+        return Response.json(
+          { error: "로스터 PDF로 승무원 인증을 마친 뒤 초대할 수 있어요." },
+          { status: 403 },
+        );
       const subscription = await getSubscription(context.db, context.user.userId);
       if (subscription.plan !== "pro" && (await activeFriendCount(context.db, context.user.userId)) >= 5)
         return Response.json({ error: "무료 플랜은 친구 5명까지 등록할 수 있어요. Pro로 업그레이드하면 무제한으로 등록할 수 있어요." }, { status: 403 });

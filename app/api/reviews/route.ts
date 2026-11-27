@@ -1,5 +1,5 @@
 import { cityByCode } from "../../cities";
-import { apiError, prepareRequest, rows } from "../_lib";
+import { apiError, isVerifiedCrew, prepareRequest, rows } from "../_lib";
 
 // 신고가 이만큼 쌓인 후기는 모두에게 숨긴다
 const REPORTS_TO_HIDE = 3;
@@ -34,6 +34,7 @@ export async function GET(request: Request) {
       .all<{ id: string; rating: number; body: string; createdAt: string; mine: number }>();
     return Response.json({
       reviews: rows(result).map((item) => ({ ...item, mine: Boolean(item.mine) })),
+      canWrite: await isVerifiedCrew(context.db, context.user.userId),
     });
   } catch (error) {
     return apiError(error, "후기를 불러오지 못했어요.");
@@ -71,13 +72,9 @@ export async function POST(request: Request) {
       return Response.json({ ok: true });
     }
 
-    const profile = await context.db
-      .prepare("SELECT role FROM profiles WHERE user_id = ?")
-      .bind(context.user.userId)
-      .first<{ role: string | null }>();
-    if (profile?.role !== "crew")
+    if (!(await isVerifiedCrew(context.db, context.user.userId)))
       return Response.json(
-        { error: "승무원 프로필에서만 후기를 쓸 수 있어요." },
+        { error: "로스터 PDF를 등록해 승무원 인증을 마치면 후기를 쓸 수 있어요." },
         { status: 403 },
       );
     const airport = String(body.airport ?? "");
