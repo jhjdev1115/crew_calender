@@ -860,6 +860,12 @@ function ProfileSetup({
   );
 }
 
+// 날짜만 보면 오늘 새벽에 끝난 비행이 하루 종일 "다음 출근"으로 남는다. 시각이 있으면 실제 종료 시각으로 본다.
+function hasEnded(duty: Duty) {
+  const end = airportLocalDateTimeToDate(duty.end_at, duty.arr_airport, duty.event_tz);
+  return end ? end.getTime() <= Date.now() : dutyEnd(duty) < todayKey();
+}
+
 function NextDutyHome({
   role,
   duties,
@@ -885,14 +891,40 @@ function NextDutyHome({
   const friendDuties = friend
     ? partner.friendDuties.filter((duty) => duty.user_id === friend.user_id)
     : [];
+  // 월말에는 다음 출근이 다음 달에 있다. 캘린더는 한 달씩만 불러오므로 홈에서 다음 달을 따로 가져온다.
+  const [ahead, setAhead] = useState<{ mine: Duty[]; friends: Duty[] }>({ mine: [], friends: [] });
+  useEffect(() => {
+    let mounted = true;
+    const now = new Date();
+    const nextMonth = monthKey(new Date(now.getFullYear(), now.getMonth() + 1, 1));
+    Promise.all([
+      requestJson<{ duties: Duty[] }>(`/api/duties?month=${nextMonth}`),
+      requestJson<PartnerState>(`/api/invites?month=${nextMonth}`),
+    ])
+      .then(([mine, friends]) => {
+        if (mounted) setAhead({ mine: mine.duties, friends: friends.friendDuties ?? [] });
+      })
+      // 실패하면 이번 달 일정만으로 보여준다
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, []);
+  // 달을 넘기는 일정은 두 달 모두에 들어 있어서 id로 한 번만 센다
+  const withAhead = (list: Duty[], extra: Duty[]) => [
+    ...new Map([...list, ...extra].map((duty) => [duty.id, duty])).values(),
+  ];
   // 파트너에게는 친구(승무원)의 출근이 주 내용
-  // shortcut: 이번 달에 불러온 일정만 본다, 월말에 다음 달 출근까지 보여주려면 /api/duties 를 기간 조회로 넓힐 것
-  const upcoming = (role === "crew" ? duties : friendDuties)
+  const upcoming = (
+    role === "crew"
+      ? withAhead(duties, ahead.mine)
+      : withAhead(
+          friendDuties,
+          ahead.friends.filter((duty) => duty.user_id === friend?.user_id),
+        )
+  )
     // 직접 입력한 일정은 출근이 아닐 수 있어서 뺀다
-    .filter(
-      (duty) =>
-        !isOffDay([duty]) && duty.type !== "custom" && dutyEnd(duty) >= today,
-    )
+    .filter((duty) => !isOffDay([duty]) && duty.type !== "custom" && !hasEnded(duty))
     .sort((a, b) =>
       (a.start_at ?? a.start_date ?? "").localeCompare(
         b.start_at ?? b.start_date ?? "",
