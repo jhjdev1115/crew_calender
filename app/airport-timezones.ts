@@ -75,6 +75,13 @@ function timeZoneOffsetMs(date: Date, timeZone: string) {
   return zonedAsUtc - date.getTime();
 }
 
+// UTC 시각을 그 공항의 현지 시각 "YYYY-MM-DDTHH:MM"으로 바꾼다. 시간대를 모르는 공항이면 null.
+export function utcToAirportLocal(utcMs: number, airport: string) {
+  const timeZone = airportTimeZones[airport.toUpperCase()];
+  if (!timeZone) return null;
+  return new Date(utcMs + timeZoneOffsetMs(new Date(utcMs), timeZone)).toISOString().slice(0, 16);
+}
+
 export function airportLocalDateTimeToDate(
   value: string | null,
   airport: string | null | undefined,

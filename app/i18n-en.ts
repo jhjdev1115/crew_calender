@@ -143,6 +143,7 @@ export const en: Record<string, string> = {
   "{0}점": "{0#star|stars}",
   "호텔, 교통, 먹거리, 치안처럼 다음 승무원에게 도움이 될 이야기를 적어주세요. 이름은 표시되지 않아요.": "Share what helps the next crew: hotel, transport, food, safety. Your name is never shown.",
   "후기 내용": "Review text",
+  "PDF 원본은 기기 안에서만 읽었어요. 로스터의 UTC 시각은 각 공항의 현지 시각으로 바꿨어요.": "The PDF was read only on your device. UTC times in the roster were converted to each airport's local time.",
   "iOS 앱 알림은 준비 중이에요": "Notifications in the iOS app are coming soon",
   "별점을 고르고 10자 이상 쓰면 등록할 수 있어요.": "Pick a rating and write at least 10 characters to post.",
   "후기를 저장했어요.": "Review saved.",

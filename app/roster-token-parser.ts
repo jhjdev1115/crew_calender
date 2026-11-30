@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { airportLocalDateTimeToDate } from "./airport-timezones";
+import { airportLocalDateTimeToDate, utcToAirportLocal } from "./airport-timezones";
 
 export type LocalRosterItem = {
   id: string;
@@ -137,7 +137,7 @@ function firstIndexAfter(values: string[], start: number, predicate: (value: str
   return -1;
 }
 
-function parseFlightBlock(block: PdfToken[], date: string) {
+function parseFlightBlock(block: PdfToken[], date: string, utcTimes: boolean) {
   const values = block.map(normalizedValue);
   const flightNo = values[0];
   if (!/^\d{1,4}$/.test(flightNo)) return null;
@@ -178,6 +178,23 @@ function parseFlightBlock(block: PdfToken[], date: string) {
   flight.startAt = `${date}T${departureTime}`;
   flight.endAt = `${endDate}T${arrivalTime}`;
   flight.confidence = 0.94;
+  if (utcTimes) {
+    // 카타르 로스터는 비행 시각을 UTC로 적는다. 앱은 공항 현지 시각으로 저장하므로 여기서 바꾼다.
+    const departureUtc = Date.parse(`${date}T${departureTime}:00Z`);
+    const plusDays = Number(values[arrivalTimeIndex].match(/\(\+?(\d+)\)/)?.[1] ?? 0);
+    let arrivalUtc = Date.parse(`${date}T${arrivalTime}:00Z`) + plusDays * 86_400_000;
+    if (arrivalUtc <= departureUtc) arrivalUtc += 86_400_000;
+    const startAt = utcToAirportLocal(departureUtc, departureAirport);
+    const endAt = utcToAirportLocal(arrivalUtc, arrivalAirport);
+    if (startAt && endAt) {
+      flight.startAt = startAt;
+      flight.endAt = endAt;
+    } else {
+      // 시간대를 모르는 공항: UTC 그대로 두고, 확인이 필요하다는 뜻으로 신뢰도를 낮춘다
+      flight.endAt = new Date(arrivalUtc).toISOString().slice(0, 16);
+      flight.confidence = 0.5;
+    }
+  }
   return flight;
 }
 
@@ -187,6 +204,8 @@ export function analyzeRosterTokens(tokens: PdfToken[]): LocalRosterAnalysis {
     /(?:Period\s*:\s*)?(\d{2})[-/]([A-Za-z]{3})[-/](\d{4})\s*[-–]\s*(\d{2})[-/]([A-Za-z]{3})[-/](\d{4})/i,
   );
   const headers = tokens.filter((token) => /^\d{2}[A-Za-z]{3}$/.test(token.text.trim()));
+  // 카타르 로스터 머리말: "All times are in UTC except for OFF & Leave"
+  const utcTimes = /all times are in utc/i.test(joined);
   // Period 줄이 없으면 올해로 본다. 다만 12월에 올린 1월 로스터가 작년으로 들어가지 않게, 반년 넘게 차이 나면 가까운 해로 옮긴다.
   const today = new Date();
   const firstMonth = Number(monthNumbers[headers[0]?.text.trim().slice(2).toUpperCase() ?? ""]);
@@ -244,7 +263,7 @@ export function analyzeRosterTokens(tokens: PdfToken[]): LocalRosterAnalysis {
     for (let index = 0; index < numberIndexes.length; index += 1) {
       const start = numberIndexes[index];
       const end = numberIndexes[index + 1] ?? values.length;
-      const flight = parseFlightBlock(column.slice(start, end), date);
+      const flight = parseFlightBlock(column.slice(start, end), date, utcTimes);
       if (flight) items.push(flight);
     }
   }
@@ -275,7 +294,9 @@ export function analyzeRosterTokens(tokens: PdfToken[]): LocalRosterAnalysis {
     summary: t("비행 {0}개 · 휴무 {1}개 · 교육 {2}개", counts.flight, counts.off, counts.training),
     periodStart: dates[0],
     periodEnd: dates[dates.length - 1],
-    timezoneNote: t("PDF 원본은 기기 안에서만 읽었으며 날짜·편명·출도착 공항·현지 시각만 추출했어요."),
+    timezoneNote: utcTimes
+      ? t("PDF 원본은 기기 안에서만 읽었어요. 로스터의 UTC 시각은 각 공항의 현지 시각으로 바꿨어요.")
+      : t("PDF 원본은 기기 안에서만 읽었으며 날짜·편명·출도착 공항·현지 시각만 추출했어요."),
     items: unique,
   };
 }

@@ -68,6 +68,22 @@ describe("analyzeRosterTokens — 로스터 PDF 토큰 해석", () => {
     expect(result.items[0]).toMatchObject({ flightNo: "846", arrAirport: "HKT" });
   });
 
+  test("UTC로 적힌 카타르 로스터는 공항 현지 시각으로 바꾼다", () => {
+    nextX = 100;
+    const result = analyzeRosterTokens([
+      ...nov(),
+      { page: 1, text: "All times are in UTC except for OFF & Leave", x: 900, y: 807, width: 250 },
+      // DOH(UTC+3) 05:18Z → HKT(UTC+7) 11:42Z, 블록 6시간 24분
+      ...column("06NOV", ["846", "DOH", "05:18", "HKT", "11:42"]),
+      // DOH 22:42Z → DAC(UTC+6) 03:23Z 다음 날: 현지로는 둘 다 11일
+      ...column("10NOV", ["640", "DOH", "22:42", "DAC", "03:23(+1)"]),
+    ]);
+    expect(result.items.map((item) => [item.flightNo, item.startAt, item.endAt])).toEqual([
+      ["846", "2026-11-06T08:18", "2026-11-06T18:42"],
+      ["640", "2026-11-11T01:42", "2026-11-11T09:23"],
+    ]);
+  });
+
   test("같은 날 도착하는 비행", () => {
     nextX = 100;
     const [flight] = analyzeRosterTokens([
