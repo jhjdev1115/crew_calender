@@ -49,6 +49,25 @@ describe("analyzeRosterTokens — 로스터 PDF 토큰 해석", () => {
     expect(result.items.map((item) => item.type)).toEqual(["flight"]);
   });
 
+  test("한 자리 편명(QR1~QR9)도 비행으로 읽는다", () => {
+    nextX = 100;
+    const [flight] = analyzeRosterTokens([
+      ...nov(),
+      ...column("08NOV", ["3", "DOH", "07:40", "LHR", "12:30"]),
+    ]).items;
+    expect(flight).toMatchObject({ type: "flight", flightNo: "3", depAirport: "DOH", arrAirport: "LHR" });
+  });
+
+  test("공항 코드가 뒤따르지 않는 한 자리 숫자는 편명으로 보지 않는다", () => {
+    nextX = 100;
+    const result = analyzeRosterTokens([
+      ...nov(),
+      ...column("09NOV", ["846", "DOH", "2", "05:18", "HKT", "11:42", "1"]),
+    ]);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ flightNo: "846", arrAirport: "HKT" });
+  });
+
   test("같은 날 도착하는 비행", () => {
     nextX = 100;
     const [flight] = analyzeRosterTokens([

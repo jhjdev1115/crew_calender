@@ -30,6 +30,15 @@ describe("초대 코드", () => {
     expect(days).toBeLessThan(7.1);
   });
 
+  test("역할을 고르기 전 계정은 초대 코드를 만들 수 없다", async () => {
+    const result = await call(invites.POST, "/api/invites", {
+      method: "POST",
+      user: { id: "user-no-role", name: "미가입" },
+      body: { action: "create" },
+    });
+    expect(result.status).toBe(403);
+  });
+
   test("DB에는 원본 코드가 아니라 해시만 저장된다", async () => {
     const code = await createInvite(crew);
     const raw = code.replace("-", "");

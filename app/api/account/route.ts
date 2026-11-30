@@ -57,6 +57,9 @@ export async function DELETE(request: Request) {
         .prepare("DELETE FROM roster_fingerprints WHERE user_id = ?")
         .bind(context.user.userId),
       context.db
+        .prepare("DELETE FROM roster_flights WHERE user_id = ?")
+        .bind(context.user.userId),
+      context.db
         .prepare("DELETE FROM roster_imports WHERE user_id = ?")
         .bind(context.user.userId),
       context.db

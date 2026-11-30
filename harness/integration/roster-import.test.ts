@@ -33,6 +33,17 @@ describe("로스터 일괄 등록 (POST /api/roster/import)", () => {
     expect(list.json.duties).toHaveLength(3);
   });
 
+  test("손으로 넣은 하루 휴무와 같은 날의 로스터 휴무는 중복으로 본다", async () => {
+    const manual = await call(duties.POST, "/api/duties", {
+      method: "POST",
+      user: crew,
+      body: { type: "off", startDate: "2026-11-05", endDate: "2026-11-05" },
+    });
+    expect(manual.status).toBe(201);
+    const result = await importItems({ items: [items[2]] });
+    expect(result.json).toMatchObject({ imported: 0, duplicates: 1 });
+  });
+
   test("한 요청 안의 중복도 한 번만 등록", async () => {
     const result = await importItems({ items: [items[0], items[0]] });
     expect(result.json).toMatchObject({ imported: 1, duplicates: 1 });

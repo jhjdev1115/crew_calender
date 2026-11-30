@@ -26,11 +26,12 @@ export async function GET(request: Request) {
       .prepare(
         `SELECT r.id, r.rating, r.body, r.created_at AS createdAt, r.user_id = ? AS mine
          FROM city_reviews r
-         WHERE r.airport = ? AND ${visible}
+         WHERE r.airport = ? AND (${visible} OR r.user_id = ?)
            AND NOT EXISTS (SELECT 1 FROM review_reports p WHERE p.review_id = r.id AND p.reporter_user_id = ?)
          ORDER BY r.created_at DESC LIMIT 100`,
       )
-      .bind(context.user.userId, airport, context.user.userId)
+      // 신고로 숨겨진 후기도 쓴 사람에게는 보여야 고치거나 지울 수 있다
+      .bind(context.user.userId, airport, context.user.userId, context.user.userId)
       .all<{ id: string; rating: number; body: string; createdAt: string; mine: number }>();
     return Response.json({
       reviews: rows(result).map((item) => ({ ...item, mine: Boolean(item.mine) })),
@@ -63,6 +64,13 @@ export async function POST(request: Request) {
         return Response.json({ error: "후기를 찾지 못했어요." }, { status: 404 });
       if (review.user_id === context.user.userId)
         return Response.json({ error: "내 후기는 신고할 수 없어요." }, { status: 422 });
+      // 가입만 하고 역할도 안 고른 계정 여러 개로 후기를 숨기지 못하게 한다
+      const reporter = await context.db
+        .prepare("SELECT role FROM profiles WHERE user_id = ?")
+        .bind(context.user.userId)
+        .first<{ role: string | null }>();
+      if (!reporter?.role)
+        return Response.json({ error: "프로필 설정을 먼저 완료해주세요." }, { status: 403 });
       await context.db
         .prepare(
           "INSERT OR IGNORE INTO review_reports (review_id, reporter_user_id, created_at) VALUES (?, ?, ?)",

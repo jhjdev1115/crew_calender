@@ -279,7 +279,9 @@ test("offers anonymous crew-written city reviews with reporting", async () => {
   assert.match(page, /continents\.map/);
   // 후기 작성은 로스터로 인증된 승무원만. 같은 로스터는 먼저 등록한 계정만 인증된다.
   assert.match(reviewsRoute, /!\(await isVerifiedCrew\(/);
-  assert.match(lib, /p\.role = 'crew' AND \(/);
+  assert.match(lib, /p\.role = 'crew'\s+AND EXISTS\(SELECT 1 FROM roster_fingerprints/);
+  // 한 줄만 고친 남의 로스터도 막는다
+  assert.match(importRoute, /SAME_ROSTER_RATIO = 0\.8/);
   assert.match(importRoute, /INSERT OR IGNORE INTO roster_fingerprints/);
   assert.match(profileRoute, /승무원에게 받은 초대 코드가 필요해요/);
   assert.match(accountRoute, /DELETE FROM roster_fingerprints WHERE user_id = \?/);

@@ -36,6 +36,15 @@ let firebaseAccessToken:
   | { value: string; expiresAt: number }
   | null = null;
 
+// 웹 푸시의 Topic 헤더는 URL-safe Base64 32자까지만 허용된다. tag에는 UUID가 들어가 더 길다.
+async function pushTopic(tag: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(tag));
+  return btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .slice(0, 32);
+}
+
 async function sendSubscription(row: PushRow, message: PushMessage) {
   const vapid = getVapidKeys();
   if (!vapid.publicKey || !vapid.privateKey)
@@ -46,7 +55,7 @@ async function sendSubscription(row: PushRow, message: PushMessage) {
     keys: { p256dh: row.p256dh, auth: row.auth },
   };
   const payload = await buildPushPayload(
-    { data: message, options: { ttl: 300, urgency: "high", topic: message.tag } },
+    { data: message, options: { ttl: 300, urgency: "high", topic: await pushTopic(message.tag) } },
     subscription,
     {
       publicKey: vapid.publicKey,
@@ -251,14 +260,16 @@ async function friendIds(db: D1Database, userId: string) {
 }
 
 async function flightsFor(db: D1Database, userId: string) {
+  // 지난 비행까지 세면 기록이 100편을 넘는 순간 앞으로의 비행이 잘려 알림이 끊긴다. 최근 것부터만 본다.
+  const since = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
   return rows(
     await db
       .prepare(
         `SELECT id, type, start_at, end_at, event_tz, flight_no, dep_airport, arr_airport
          FROM duties WHERE user_id = ? AND type = 'flight' AND deleted_at IS NULL
-         AND start_at IS NOT NULL ORDER BY start_at LIMIT 100`,
+         AND start_at >= ? ORDER BY start_at LIMIT 100`,
       )
-      .bind(userId)
+      .bind(userId, since)
       .all<DutyRow>(),
   );
 }
@@ -436,7 +447,14 @@ export async function dispatchAllDue(db: D1Database) {
       .all<{ user_id: string }>(),
   );
   let sent = 0;
-  for (const user of users) sent += await dispatchDueForUser(db, user.user_id);
+  for (const user of users) {
+    // 한 사람에서 실패해도 나머지 사람의 알림은 보낸다
+    try {
+      sent += await dispatchDueForUser(db, user.user_id);
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : "push dispatch failed");
+    }
+  }
   await db
     .prepare("DELETE FROM notification_deliveries WHERE sent_at < ?")
     .bind(new Date(Date.now() - 45 * 86400000).toISOString())

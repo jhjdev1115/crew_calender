@@ -211,6 +211,15 @@ async function initializeDatabase() {
     db.prepare(
       "CREATE INDEX IF NOT EXISTS idx_roster_fingerprints_user ON roster_fingerprints(user_id)",
     ),
+    // 인증에 쓴 로스터의 비행을 한 편씩 남긴다. 한 줄만 고친 같은 로스터를 알아보는 데 쓴다.
+    db.prepare(`CREATE TABLE IF NOT EXISTS roster_flights (
+      hash TEXT NOT NULL,
+      user_id TEXT NOT NULL REFERENCES profiles(user_id),
+      PRIMARY KEY (hash, user_id)
+    )`),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_roster_flights_user ON roster_flights(user_id)",
+    ),
     db.prepare(`CREATE TABLE IF NOT EXISTS push_subscriptions (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES profiles(user_id),

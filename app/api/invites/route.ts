@@ -107,7 +107,8 @@ export async function POST(request: Request) {
         .prepare("SELECT role FROM profiles WHERE user_id = ?")
         .bind(context.user.userId)
         .first<{ role: string | null }>();
-      if (me?.role === "crew" && !(await isVerifiedCrew(context.db, context.user.userId)))
+      // 초대는 친구 계정이나 인증된 승무원만. 역할을 고르기 전 계정이 코드를 만들어 인증을 건너뛰지 못하게 한다.
+      if (me?.role !== "partner" && !(await isVerifiedCrew(context.db, context.user.userId)))
         return Response.json(
           { error: "로스터 PDF로 승무원 인증을 마친 뒤 초대할 수 있어요." },
           { status: 403 },
@@ -200,10 +201,25 @@ export async function POST(request: Request) {
         return Response.json({ error: "무료 플랜은 친구 5명까지 등록할 수 있어요. 한쪽이 Pro로 업그레이드한 뒤 다시 시도해 주세요." }, { status: 403 });
 
       // 코드를 먼저 소모하고, 실제로 소모된 경우(changes() = 1)에만 친구 연결 → 동시 수락 시 한 명만 성공
+      // 위의 인원 확인과 아래 연결 사이에 다른 수락이 끼어들 수 있어서, 코드를 소모하는 순간에 인원을 다시 센다
+      const friendCount = `(SELECT COUNT(*) FROM connections WHERE (user_low_id = ? OR user_high_id = ?) AND status = 'active')`;
+      const limitFor = (plan: string) => (plan === "pro" ? Number.MAX_SAFE_INTEGER : 5);
       const [consumed] = await context.db.batch([
         context.db
-          .prepare("UPDATE invite_codes SET used_at = ? WHERE id = ? AND used_at IS NULL")
-          .bind(now, invite.id),
+          .prepare(
+            `UPDATE invite_codes SET used_at = ? WHERE id = ? AND used_at IS NULL
+             AND ${friendCount} < ? AND ${friendCount} < ?`,
+          )
+          .bind(
+            now,
+            invite.id,
+            context.user.userId,
+            context.user.userId,
+            limitFor(currentPlan.plan),
+            invite.issuer_user_id,
+            invite.issuer_user_id,
+            limitFor(issuerPlan.plan),
+          ),
         context.db
           .prepare(
             `INSERT INTO connections (id, user_low_id, user_high_id, status, linked_at, unlinked_at)

@@ -96,12 +96,31 @@ describe("승무원 인증", () => {
     }
   });
 
-  test("인증 도입(2026-11-23) 전에 가입한 승무원은 그대로 인증된 것으로 본다", async () => {
+  test("가입일이 오래됐다는 이유만으로는 인증되지 않는다 (예전 친구 계정이 승무원으로 바꾸는 우회 방지)", async () => {
     await getD1()
       .prepare("UPDATE profiles SET created_at = ? WHERE user_id = ?")
       .bind("2026-11-01T00:00:00.000Z", crew.id)
       .run();
+    expect(await verified(crew)).toBe(false);
+  });
+
+  test("남의 로스터에서 한 줄만 빼거나 바꿔 올려도 인증되지 않는다", async () => {
+    const full = [flight(3, "1001"), flight(6, "1003"), flight(9, "1005"), flight(12, "1007"), flight(15, "1009"), flight(18, "1011")];
+    await importRoster(crew, full);
     expect(await verified(crew)).toBe(true);
+    await saveRole(crew2, "crew");
+    // 휴무 한 줄을 더하고 비행 한 편을 뺀 로스터: 전체 해시는 다르지만 비행 6편 중 5편이 같다
+    await importRoster(crew2, [...full.slice(0, 5), { type: "off", startDate: "2026-11-20" }]);
+    expect(await verified(crew2)).toBe(false);
+  });
+
+  test("같은 비행을 몇 편 같이 탄 다른 승무원은 자기 로스터로 인증된다", async () => {
+    const mine = [flight(3, "1001"), flight(6, "1003"), flight(9, "1005"), flight(12, "1007")];
+    await importRoster(crew, mine);
+    await saveRole(crew2, "crew");
+    // 4편 중 2편만 겹친다
+    await importRoster(crew2, [mine[0], mine[1], flight(21, "2001"), flight(24, "2003")]);
+    expect(await verified(crew2)).toBe(true);
   });
 
   test("같은 계정은 이미 등록한 일정만 든 로스터를 다시 올려도 인증된다", async () => {

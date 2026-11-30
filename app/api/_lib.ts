@@ -50,19 +50,16 @@ export async function getSubscription(
     : { ...row, plan: "free" };
 }
 
-// 인증을 도입하기 전에 가입한 계정은 그대로 승무원으로 인정한다
-const VERIFICATION_STARTED = "2026-11-23";
-
 // 승무원 인증 = 다른 계정이 먼저 쓰지 않은 로스터를 등록한 승무원
 export async function isVerifiedCrew(db: D1Database, userId: string) {
   const row = await db
     .prepare(
-      `SELECT 1 FROM profiles p WHERE p.user_id = ? AND p.role = 'crew' AND (
-         EXISTS(SELECT 1 FROM roster_fingerprints f WHERE f.user_id = p.user_id) OR
-         p.created_at < ?
-       )`,
+      // 인증 도입(2026-11-23) 전부터 승무원이던 계정은 'legacy:' 지문을 한 번 넣어 두었다.
+      // 가입일로 면제하면 예전 친구 계정이 승무원으로 바꾸기만 해도 인증된다.
+      `SELECT 1 FROM profiles p WHERE p.user_id = ? AND p.role = 'crew'
+         AND EXISTS(SELECT 1 FROM roster_fingerprints f WHERE f.user_id = p.user_id)`,
     )
-    .bind(userId, VERIFICATION_STARTED)
+    .bind(userId)
     .first();
   return Boolean(row);
 }
@@ -114,7 +111,9 @@ export async function syncRevenueCat(db: D1Database, userId: string) {
        VALUES (?, ?, ?, 'revenuecat', ?, ?, ?)
        ON CONFLICT(user_id) DO UPDATE SET plan = excluded.plan, status = excluded.status,
          provider = excluded.provider, product_id = excluded.product_id,
-         current_period_end = excluded.current_period_end, updated_at = excluded.updated_at`,
+         current_period_end = excluded.current_period_end, updated_at = excluded.updated_at
+       -- 수동으로 부여한 Pro는 만료된 예전 구매 기록으로 덮어쓰지 않는다
+       WHERE subscriptions.provider = 'revenuecat' OR excluded.plan = 'pro'`,
     )
     .bind(
       userId,

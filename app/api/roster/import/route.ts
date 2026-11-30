@@ -56,12 +56,12 @@ function duplicateKey(item: {
   return [
     item.type,
     item.startDate,
-    item.endDate,
+    // 손으로 넣은 하루짜리 휴무는 종료일이 시작일과 같고, 로스터는 종료일이 비어 있다. 같은 일정으로 본다.
+    item.endDate === item.startDate ? "" : item.endDate,
     item.startAt,
     item.endAt,
-    item.flightNo,
-    item.depAirport,
-    item.arrAirport,
+    // 예전 앱은 휴무·교육에도 출발 공항 "DOH"를 넣어 보냈다. 비행이 아니면 공항·편명은 비교하지 않는다.
+    ...(item.type === "flight" ? [item.flightNo, item.depAirport, item.arrAirport] : ["", "", ""]),
   ].join("|");
 }
 
@@ -79,6 +79,12 @@ function existingKey(item: ExistingDuty) {
 }
 
 const MIN_FLIGHTS_TO_VERIFY = 3;
+const SAME_ROSTER_RATIO = 0.8;
+
+async function sha256(text: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 // 일정 내용만으로 만든 단방향 해시. 원본 일정을 되돌려 알 수 없고 같은 로스터인지만 비교한다.
 async function rosterHash(
@@ -90,8 +96,7 @@ async function rosterHash(
     )
     .sort()
     .join("\n");
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return sha256(text);
 }
 
 export async function POST(request: Request) {
@@ -193,16 +198,44 @@ export async function POST(request: Request) {
     // 일정이 전부 중복이어도 남겨야, 같은 계정이 같은 로스터를 다시 올려 인증받을 수 있다.
     // 다른 계정이 먼저 쓴 로스터는 hash가 겹쳐 무시된다. 한두 줄짜리는 누구와도 겹칠 수 있어서 쓰지 않는다.
     let countsAsImport = verified;
-    const flights = normalized.filter((item) => item.type === "flight").length;
-    if (!verified && flights >= MIN_FLIGHTS_TO_VERIFY) {
-      const claimed = await context.db
+    const flights = normalized.filter((item) => item.type === "flight");
+    if (!verified && flights.length >= MIN_FLIGHTS_TO_VERIFY) {
+      // 한두 줄만 빼거나 고친 남의 로스터를 막는다: 비행의 80% 이상이 다른 한 계정의 것과 같으면 같은 로스터로 본다.
+      // shortcut: D1은 쿼리당 변수 100개까지라 비행 90편까지만 비교한다. 한 달 로스터는 그보다 훨씬 적다.
+      const flightHashes = await Promise.all(
+        flights
+          .slice(0, 90)
+          .map((item) =>
+            sha256([item.startAt.slice(0, 10), item.flightNo, item.depAirport, item.arrAirport].join("|")),
+          ),
+      );
+      const closest = await context.db
         .prepare(
-          `INSERT OR IGNORE INTO roster_fingerprints (hash, user_id, created_at)
-           SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM roster_fingerprints WHERE user_id = ?)`,
+          `SELECT COUNT(*) AS shared FROM roster_flights
+           WHERE hash IN (${flightHashes.map(() => "?").join(",")}) AND user_id != ?
+           GROUP BY user_id ORDER BY shared DESC LIMIT 1`,
         )
-        .bind(await rosterHash(normalized), context.user.userId, now, context.user.userId)
-        .run();
-      countsAsImport = claimed.meta.changes === 1;
+        .bind(...flightHashes, context.user.userId)
+        .first<{ shared: number }>();
+      const copied = (closest?.shared ?? 0) >= flightHashes.length * SAME_ROSTER_RATIO;
+      const claimed = copied
+        ? null
+        : await context.db
+            .prepare(
+              `INSERT OR IGNORE INTO roster_fingerprints (hash, user_id, created_at)
+               SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM roster_fingerprints WHERE user_id = ?)`,
+            )
+            .bind(await rosterHash(normalized), context.user.userId, now, context.user.userId)
+            .run();
+      countsAsImport = claimed?.meta.changes === 1;
+      if (countsAsImport)
+        await context.db.batch(
+          flightHashes.map((hash) =>
+            context.db
+              .prepare("INSERT OR IGNORE INTO roster_flights (hash, user_id) VALUES (?, ?)")
+              .bind(hash, context.user.userId),
+          ),
+        );
     }
 
     const existing = rows(

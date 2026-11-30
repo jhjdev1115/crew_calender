@@ -140,7 +140,7 @@ function firstIndexAfter(values: string[], start: number, predicate: (value: str
 function parseFlightBlock(block: PdfToken[], date: string) {
   const values = block.map(normalizedValue);
   const flightNo = values[0];
-  if (!/^\d{2,4}$/.test(flightNo)) return null;
+  if (!/^\d{1,4}$/.test(flightNo)) return null;
 
   const departureIndex = firstIndexAfter(
     values,
@@ -186,8 +186,13 @@ export function analyzeRosterTokens(tokens: PdfToken[]): LocalRosterAnalysis {
   const period = joined.match(
     /(?:Period\s*:\s*)?(\d{2})[-/]([A-Za-z]{3})[-/](\d{4})\s*[-–]\s*(\d{2})[-/]([A-Za-z]{3})[-/](\d{4})/i,
   );
-  const year = period?.[3] ?? String(new Date().getFullYear());
   const headers = tokens.filter((token) => /^\d{2}[A-Za-z]{3}$/.test(token.text.trim()));
+  // Period 줄이 없으면 올해로 본다. 다만 12월에 올린 1월 로스터가 작년으로 들어가지 않게, 반년 넘게 차이 나면 가까운 해로 옮긴다.
+  const today = new Date();
+  const firstMonth = Number(monthNumbers[headers[0]?.text.trim().slice(2).toUpperCase() ?? ""]);
+  const monthGap = firstMonth ? firstMonth - (today.getMonth() + 1) : 0;
+  const year =
+    period?.[3] ?? String(today.getFullYear() + (monthGap < -6 ? 1 : monthGap > 6 ? -1 : 0));
   const grouped = new Map<string, PdfToken[]>();
 
   // 일정표 아래의 STATISTICS·호텔·교육 안내표는 날짜 칸이 아니다. 거기 적힌 "GROUND" 같은 단어가 교육으로 잡히지 않게 자른다.
@@ -227,8 +232,14 @@ export function analyzeRosterTokens(tokens: PdfToken[]): LocalRosterAnalysis {
       items.push(blankItem("training", date));
     }
 
+    // QR1~QR9처럼 한 자리 편명도 있다. 다른 한 자리 숫자와 헷갈리지 않게, 바로 뒤가 공항 코드일 때만 편명으로 본다.
     const numberIndexes = values.flatMap((value, index) =>
-      /^\d{2,4}$/.test(value) ? [index] : [],
+      /^\d{2,4}$/.test(value) ||
+      (/^\d$/.test(value) &&
+        /^[A-Z]{3}$/.test(values[index + 1] ?? "") &&
+        !nonAirportCodes.has(values[index + 1]))
+        ? [index]
+        : [],
     );
     for (let index = 0; index < numberIndexes.length; index += 1) {
       const start = numberIndexes[index];

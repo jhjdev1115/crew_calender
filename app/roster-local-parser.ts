@@ -1,6 +1,7 @@
 import { t } from "./i18n";
-import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
-import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+// legacy 빌드를 쓴다. 기본 빌드는 Promise.withResolvers·URL.parse·Promise.try를 그대로 불러서 iOS 18.2 미만에서 PDF를 못 읽는다.
+import { getDocument, GlobalWorkerOptions } from "pdfjs-dist/legacy/build/pdf.mjs";
+import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import {
   analyzeRosterTokens,
   type LocalRosterAnalysis,

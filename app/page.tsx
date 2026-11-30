@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -36,6 +37,7 @@ import {
 import {
   getNativePushPermission,
   installNativeNotificationNavigation,
+  nativePushUnavailable,
   registerNativePush,
 } from "./native-push";
 import type {
@@ -513,12 +515,18 @@ function BottomNav({
 }
 
 // 서버는 언어를 몰라서, 문구는 브라우저에서 그리기 시작한 뒤에 넣는다
-function LoadingScreen({ showText }: { showText: boolean }) {
+function LoadingScreen({ showText, retrying }: { showText: boolean; retrying: boolean }) {
   return (
     <main className="screen loading-screen">
       <Logo />
       <div className="loading-orbit" />
-      <strong>{showText ? t("내 일정을 안전하게 불러오는 중") : ""}</strong>
+      <strong>
+        {!showText
+          ? ""
+          : retrying
+            ? t("연결이 불안정해요. 다시 시도하는 중…")
+            : t("내 일정을 안전하게 불러오는 중")}
+      </strong>
     </main>
   );
 }
@@ -719,7 +727,7 @@ function RoleSelection({
             onClick={() => setRole(item)}
           >
             <span className="role-copy">
-              <strong>{item === "crew" ? t("승무원") : t("친구")}</strong>
+              <strong>{item === "crew" ? t("승무원") : friendWord}</strong>
               <span>
                 {item === "crew" ? (
                   <>
@@ -744,7 +752,7 @@ function RoleSelection({
           </button>
         ))}
         <p className="info-line">
-          {t("ⓘ 일정과 연동이 없을 때 한 번 변경할 수 있어요")}
+          {t("ⓘ 승무원을 잘못 골랐다면 인증 화면에서 다시 고를 수 있어요")}
         </p>
       </section>
       <div className="sticky-action">
@@ -770,7 +778,8 @@ function ProfileSetup({
   back: () => void;
 }) {
   const [name, setName] = useState(
-    initialName || (role === "crew" ? t("지원") : t("민수")),
+    // 구글 이름이 20자를 넘으면 서버가 거절한다
+    (initialName || (role === "crew" ? t("지원") : t("민수"))).slice(0, 20),
   );
   const [saving, setSaving] = useState(false);
   const [code, setCode] = useState("");
@@ -896,11 +905,17 @@ function NextDutyHome({
         Math.round((Date.parse(dutyStart(next)) - Date.parse(today)) / 86400000),
       )
     : 0;
-  const offDates = (list: Duty[]) =>
-    list.filter((duty) => isOffDay([duty])).map(dutyStart);
-  const nextShared = offDates(duties)
-    .filter((date) => date >= today && isOffDay(dutiesOnDate(friendDuties, date)))
-    .sort()[0];
+  // 여러 날짜에 걸친 연차도 하루씩 따져야 겹치는 날을 놓치지 않는다
+  const [todayYear, todayMonth] = today.split("-").map(Number);
+  const nextShared = Array.from(
+    { length: new Date(todayYear, todayMonth, 0).getDate() },
+    (_, index) => `${today.slice(0, 8)}${String(index + 1).padStart(2, "0")}`,
+  ).find(
+    (date) =>
+      date >= today &&
+      isOffDay(dutiesOnDate(duties, date)) &&
+      isOffDay(dutiesOnDate(friendDuties, date)),
+  );
   const time = (duty: Duty) =>
     duty.type === "flight" ? formatLocalFlightRange(duty) : formatDutyRange(duty);
   return (
@@ -924,7 +939,7 @@ function NextDutyHome({
           {next ? (
             <>
               <strong>
-                {daysLeft === 0 ? t("오늘") : daysLeft === 1 ? t("내일") : `D-${daysLeft}`}
+                {daysLeft === 0 ? t("오늘") : daysLeft === 1 ? t("내일") : t("D-{0}", daysLeft)}
               </strong>
               <b>{dutyLabel(next)}</b>
               <small>{formatKoreanDate(dutyStart(next))}</small>
@@ -995,11 +1010,14 @@ const fetchReviews = (code: string) =>
   );
 const stars = (rating: number) => "★".repeat(rating) + "☆".repeat(5 - rating);
 
+// "친구"는 메뉴 이름으로는 Friends, 한 사람을 가리킬 때는 Friend
+const friendWord = lang === "en" ? "Friend" : "친구";
 const openBeforeVerified = new Set<Screen>([
   "onboarding",
   "role",
   "profile",
   "settings",
+  "accessibility",
   "delete",
   "terms",
   "privacy",
@@ -1556,7 +1574,7 @@ function CalendarHome({
         : [],
     [partner.friendDuties, primaryFriend],
   );
-  const partnerName = primaryFriend?.display_name ?? t("친구");
+  const partnerName = primaryFriend?.display_name ?? friendWord;
   const flightStats = useMemo(() => {
     const trackedDuties = role === "crew" ? duties : primaryFriendDuties;
     const today = todayKey();
@@ -1781,12 +1799,11 @@ function DutyForm({
           endDate: allDay ? endDate : undefined,
           startAt: allDay ? undefined : startAt,
           endAt: allDay ? undefined : endAt,
-          flightNo,
-          depAirport: dep,
-          arrAirport: arr,
-          aircraft,
-          layoverCity: city,
-          hotelName: hotel,
+          // 유형을 바꾸기 전에 적어둔 값이 다른 유형의 일정에 딸려 가지 않게 한다
+          ...(type === "flight"
+            ? { flightNo, depAirport: dep, arrAirport: arr, aircraft }
+            : {}),
+          ...(type === "layover" ? { layoverCity: city, hotelName: hotel } : {}),
           note,
           title,
         },
@@ -1824,7 +1841,11 @@ function DutyForm({
               <input
                 type="date"
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  // 시작일만 뒤로 옮기면 종료일이 더 앞서게 되어 저장이 거절된다
+                  if (endDate < e.target.value) setEndDate(e.target.value);
+                }}
               />
             </label>
             <label className="field-label">
@@ -2107,12 +2128,14 @@ function RosterImport({
   freeLeft,
   goPro,
   verifying = false,
+  chooseRole,
 }: {
   back: () => void;
   importItems: (items: RosterItem[]) => Promise<void>;
   freeLeft: number | null;
   goPro: () => void;
   verifying?: boolean;
+  chooseRole?: () => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [analysis, setAnalysis] = useState<RosterAnalysis | null>(null);
@@ -2232,6 +2255,11 @@ function RosterImport({
               ? t("비행이 3편 이상 든 본인 로스터를 등록하면 바로 시작할 수 있어요. 다른 계정이 이미 등록한 로스터로는 인증되지 않아요.")
               : t("PDF를 기기 안에서 읽고 비행·휴무·교육만 안전하게 정리해요")}
           </p>
+          {chooseRole && (
+            <button className="text-button" onClick={chooseRole}>
+              {t("승무원이 아니에요 · 역할 다시 고르기")}
+            </button>
+          )}
         </div>
         <label
           className={`roster-dropzone ${dragging ? "dragging" : ""} ${file ? "has-file" : ""}`}
@@ -2330,7 +2358,8 @@ function RosterImport({
             </div>
             <div className="roster-items">
               {analysis.items.map((item) => {
-                const isAllDay = item.type === "off";
+                // 교육도 로스터에서는 날짜만 온다
+                const isAllDay = !item.startAt;
                 const isEditing = editing === item.id;
                 const confidence = Math.max(
                   0,
@@ -2543,10 +2572,21 @@ function FriendPage({
   toast: (m: string) => void;
 }) {
   const [code, setCode] = useState("");
-  const [issued, setIssued] = useState<{
+  // 서버는 코드의 해시만 가지고 있어 다시 보여줄 수 없다. 만든 코드는 이 기기에 남겨 두고, 아직 쓸 수 있는 코드일 때만 보여준다.
+  const [storedInvite, setStoredInvite] = useState<{
     code: string;
     expiresAt: string;
-  } | null>(null);
+  } | null>(() => {
+    try {
+      return JSON.parse(window.localStorage.getItem("crewsync-invite") ?? "null");
+    } catch {
+      return null;
+    }
+  });
+  const issued =
+    storedInvite && partner.invite?.code_hint && storedInvite.code.endsWith(partner.invite.code_hint)
+      ? storedInvite
+      : null;
   const [busy, setBusy] = useState(false);
   const atFreeFriendLimit =
     subscription.plan !== "pro" && partner.friends.length >= freeFriendLimit;
@@ -2589,7 +2629,11 @@ function FriendPage({
   const create = async () => {
     setBusy(true);
     try {
-      setIssued(await createInvite());
+      const created = await createInvite();
+      setStoredInvite(created);
+      try {
+        window.localStorage.setItem("crewsync-invite", JSON.stringify(created));
+      } catch {}
     } finally {
       setBusy(false);
     }
@@ -2622,7 +2666,7 @@ function FriendPage({
             {sharedDays.length > 0 && (
               <div>
                 {sharedDays.map((cell) => (
-                  <em key={cell.key}>{t("{0}일 {1}", cell.day, t("월화수목금토일")[cell.index % 7])}</em>
+                  <em key={cell.key}>{t("{0}일 {1}", cell.day, [t("월"), t("화"), t("수"), t("목"), t("금"), t("토"), t("일")][cell.index % 7])}</em>
                 ))}
               </div>
             )}
@@ -2648,7 +2692,7 @@ function FriendPage({
                   <small>
                     {friend.role === "crew"
                       ? `${friend.airline ?? t("승무원")}${friend.base_airport ? ` · ${friend.base_airport}` : ""}`
-                      : t("친구")}
+                      : friendWord}
                     {friend.user_id === primaryFriendId ? t(" · 메인") : ""}
                   </small>
                 </span>
@@ -2794,7 +2838,11 @@ function FriendPage({
             className="code-input"
             value={code}
             maxLength={9}
-            onChange={(event) => setCode(event.target.value.toUpperCase().replace(/[^A-Z2-9]/g, "").replace(/(.{4})/, "$1-").slice(0, 9))}
+            onChange={(event) => {
+              // 넷째 글자 뒤에 바로 "-"를 붙이면 지워도 다시 생겨서 앞 글자를 못 고친다
+              const raw = event.target.value.toUpperCase().replace(/[^A-Z2-9]/g, "").slice(0, 8);
+              setCode(raw.length > 4 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw);
+            }}
             placeholder="ABCD-EFGH"
             aria-label={t("친구 초대 코드")}
           />
@@ -2865,6 +2913,10 @@ function NotificationSettings({
     let active = true;
     (async () => {
       if (isNativeApp()) {
+        if (nativePushUnavailable()) {
+          if (active) setPushStatus("unsupported");
+          return;
+        }
         await installNativeNotificationNavigation();
         const permission = await getNativePushPermission();
         if (permission === "denied") {
@@ -2991,9 +3043,13 @@ function NotificationSettings({
             </strong>
             <small>
               {pushStatus === "unsupported"
-                ? t("아이폰은 홈 화면에 추가한 뒤 알림을 켜주세요")
+                ? nativePushUnavailable()
+                  ? t("iOS 앱 알림은 준비 중이에요")
+                  : t("아이폰은 홈 화면에 추가한 뒤 알림을 켜주세요")
                 : pushStatus === "denied"
-                  ? t("브라우저 설정에서 알림 권한을 허용해주세요")
+                  ? isNativeApp()
+                    ? t("기기 설정에서 알림 권한을 허용해주세요")
+                    : t("브라우저 설정에서 알림 권한을 허용해주세요")
                   : pushStatus === "enabled"
                     ? t("앱을 닫아도 일정 알림을 받을 수 있어요")
                     : t("한 번만 허용하면 이 기기로 알려드려요")}
@@ -3135,11 +3191,18 @@ function ProPage({
     setBusy(true);
     try {
       await action();
-      await refresh();
-      notify(done);
     } catch (error) {
       if (!(error as { userCancelled?: boolean }).userCancelled)
         notify(t("결제를 완료하지 못했어요. 잠시 후 다시 시도해주세요."));
+      setBusy(false);
+      return;
+    }
+    try {
+      // 스토어 결제는 끝났다. 여기서 실패해도 "결제 실패"라고 하면 다시 결제하게 된다.
+      await refresh();
+      notify(done);
+    } catch {
+      notify(t("결제는 완료됐어요. 구독 상태는 잠시 후 반영돼요."));
     } finally {
       setBusy(false);
     }
@@ -3346,7 +3409,7 @@ function AccessibilityPage({
           <h1>{t("편한 화면으로 조정하세요")}</h1>
           <p>{t("이 설정은 현재 기기에 저장돼요.")}</p>
         </div>
-        <h2>{t("언어")} · Language</h2>
+        <h2>언어 · Language</h2>
         <div className="segmented-control" role="group" aria-label="Language">
           <button className={lang === "ko" ? "active" : ""} onClick={() => lang !== "ko" && setLang("ko")}>한국어</button>
           <button className={lang === "en" ? "active" : ""} onClick={() => lang !== "en" && setLang("en")}>English</button>
@@ -3419,7 +3482,7 @@ function HelpPage({ back }: { back: () => void }) {
         <details><summary>{t("친구 일정이 갱신되지 않아요")}</summary><p>{t("화면을 다시 열거나 새로고침해 주세요. 차단 여부와 친구 연결 상태도 확인해 주세요.")}</p></details>
         <details><summary>{t("알림이 오지 않아요")}</summary><p>{t("설정의 알림 항목과 휴대폰 브라우저 또는 앱의 알림 권한이 모두 켜져 있어야 합니다.")}</p></details>
         <details><summary>{t("구독을 복원하고 싶어요")}</summary><p>{t("스토어 결제가 연결된 앱 버전에서는 Pro 화면의 구매 복원 기능으로 동일한 Google 또는 Apple 계정의 구독을 복원할 수 있습니다.")}</p></details>
-        <a className="button button-primary support-link" href="mailto:jhjdev1115@gmail.com?subject=Roloo%20문의">{t("이메일 문의하기")}</a>
+        <a className="button button-primary support-link" href={`mailto:jhjdev1115@gmail.com?subject=Roloo%20${lang === "en" ? "support" : "문의"}`}>{t("이메일 문의하기")}</a>
         <small className="support-email">jhjdev1115@gmail.com</small>
       </section>
     </main>
@@ -3572,7 +3635,7 @@ function AccountDelete({
         <div className="page-intro centered">
           <h1>{t("정말 계정을 삭제할까요?")}</h1>
           <p>
-            {t("Google로 본인 확인 후 계정과 저장된 데이터가")}
+            {t("본인 확인 후 계정과 저장된 데이터가")}
             <br />
             {t("즉시 영구 삭제되며 복구할 수 없어요")}
           </p>
@@ -3631,6 +3694,7 @@ export default function Home() {
     useState<"calendar" | "settings">("calendar");
   const [proReturnScreen, setProReturnScreen] = useState<Screen>("settings");
   const [ready, setReady] = useState(false);
+  const [bootAttempt, setBootAttempt] = useState(0);
   const [authReady, setAuthReady] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
@@ -3678,10 +3742,23 @@ export default function Home() {
   const [selectedCity, setSelectedCity] = useState("");
   const [loadingDuties, setLoadingDuties] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef(0);
   const notify = useCallback((message: string) => {
     setToast(message);
-    window.setTimeout(() => setToast(null), 2800);
+    // 앞선 안내의 타이머가 새 안내를 일찍 지우지 않게 한다
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
+  // 저장·삭제·초대 같은 요청이 서버에서 거절되면 이유를 보여준다. 안 그러면 버튼이 고장 난 것처럼 보인다.
+  useEffect(() => {
+    const onRejection = (event: PromiseRejectionEvent) => {
+      if (!(event.reason instanceof ApiRequestError)) return;
+      event.preventDefault();
+      notify(event.reason.message);
+    };
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => window.removeEventListener("unhandledrejection", onRejection);
+  }, [notify]);
   const primaryFriendKey = profile?.user_id
     ? `crewsync-primary-friend:${profile.user_id}`
     : null;
@@ -3737,6 +3814,8 @@ export default function Home() {
             void App.exitApp();
             return current;
           case "calendar":
+            // 홈의 "다음 출근"은 이번 달 기준이다. go()를 거치지 않으니 여기서 달을 되돌린다.
+            queueMicrotask(() => setCurrentMonth(monthKey()));
             return "home";
           case "role":
             return "onboarding";
@@ -3777,13 +3856,17 @@ export default function Home() {
       void listener.then((handle) => handle.remove());
     };
   }, [friendReturnScreen, proReturnScreen, profile?.role]);
+  const latestMonthRequest = useRef("");
   const loadMonth = useCallback(
     async (month: string, options: { silent?: boolean } = {}) => {
       if (!options.silent) setLoadingDuties(true);
+      latestMonthRequest.current = month;
       try {
         const data = await requestJson<{ duties: Duty[] }>(
           `/api/duties?month=${month}`,
         );
+        // 달을 넘긴 뒤 늦게 도착한 이전 달 응답이 화면을 덮어쓰지 않게 한다
+        if (latestMonthRequest.current !== month) return;
         setDuties(data.duties.map((d) => ({ ...d, source: "mine" })));
       } catch (error) {
         if (!options.silent)
@@ -3859,6 +3942,7 @@ export default function Home() {
     if (!authReady) return;
     if (!authUser) return;
     let mounted = true;
+    let failed = false;
     (async () => {
       try {
         const [profileData, notificationData, partnerData, subscriptionData, blockedData] = await Promise.all([
@@ -3891,18 +3975,20 @@ export default function Home() {
         if (error instanceof ApiRequestError && error.status === 401) {
           if (mounted) setAuthRequired(true);
         } else {
-          notify(
-            error instanceof Error ? error.message : t("앱을 시작하지 못했어요."),
-          );
+          // 프로필을 못 받은 채 진행하면 기존 사용자가 가입 화면으로 떨어져 이름과 역할을 덮어쓸 수 있다. 다시 시도한다.
+          failed = true;
+          window.setTimeout(() => {
+            if (mounted) setBootAttempt((count) => count + 1);
+          }, 4000);
         }
       } finally {
-        if (mounted) setReady(true);
+        if (mounted && !failed) setReady(true);
       }
     })();
     return () => {
       mounted = false;
     };
-  }, [authReady, authUser, notify]);
+  }, [authReady, authUser, bootAttempt]);
   useEffect(() => {
     if (!ready || !profile?.role) return;
     const timer = window.setTimeout(() => {
@@ -4130,7 +4216,7 @@ export default function Home() {
     return (
       <div className="site-shell">
         <div className="app-frame">
-          <LoadingScreen showText={hydrated} />
+          <LoadingScreen showText={hydrated} retrying={bootAttempt > 0} />
         </div>
       </div>
     );
@@ -4173,6 +4259,7 @@ export default function Home() {
       return (
         <RosterImport
           verifying
+          chooseRole={() => go("role")}
           back={() => go("settings")}
           importItems={importRoster}
           freeLeft={null}
@@ -4194,7 +4281,11 @@ export default function Home() {
             role={role}
             setRole={setRole}
             next={() => go("profile")}
-            back={() => go("onboarding")}
+            back={() => {
+              // 인증 화면에서 역할을 다시 고르러 왔다가 그냥 돌아가면 원래 역할로 되돌린다
+              if (safeProfile.role) setRole(safeProfile.role);
+              go(safeProfile.role ? "home" : "onboarding");
+            }}
           />
         );
       case "profile":
@@ -4208,7 +4299,10 @@ export default function Home() {
               !partner.friends.some((friend) => friend.role === "crew")
             }
             next={saveProfile}
-            back={() => (safeProfile.role ? go("settings") : go("role"))}
+            back={() => {
+              if (safeProfile.role) setRole(safeProfile.role);
+              go(safeProfile.role ? "settings" : "role");
+            }}
           />
         );
       case "home":
@@ -4396,7 +4490,7 @@ export default function Home() {
         {renderScreen()}
         {toast && (
           <div className="toast" role="status">
-            ✓ {toast}
+            {toast}
           </div>
         )}
       </div>

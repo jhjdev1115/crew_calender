@@ -945,6 +945,10 @@ button:disabled {
   font-weight: 750;
   cursor: pointer;
 }
+/* 한국어 버튼 글자가 "등 / 록"처럼 낱글자로 끊기지 않게 */
+.button {
+  word-break: keep-all;
+}
 .dual-sticky {
   display: grid;
   grid-template-columns: 1fr 1.35fr;

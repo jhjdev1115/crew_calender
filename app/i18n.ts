@@ -27,11 +27,16 @@ export function setLang(next: Lang) {
 }
 
 // 한국어 원문이 키다. 번역이 없으면 한국어를 그대로 보여준다.
-// {0} 은 값, {0:mon} 은 월 숫자를 영어 월 이름으로 바꾼다.
+// {0} 은 값, {0:mon} 은 월 숫자를 영어 월 이름으로, {0#day|days} 는 "1 day" / "3 days" 로 바꾼다.
 export function t(key: string, ...args: (string | number | null | undefined)[]): string {
   const template = lang === "en" ? (en[key] ?? key) : key;
-  return template.replace(/\{(\d+)(:mon)?\}/g, (_, index, month) => {
-    const value = args[Number(index)];
-    return month ? (MONTHS[Number(value) - 1] ?? String(value)) : String(value ?? "");
-  });
+  return template
+    .replace(/\{(\d+)#([^|}]*)\|([^}]*)\}/g, (_, index, one, many) => {
+      const value = args[Number(index)];
+      return `${value} ${Number(value) === 1 ? one : many}`;
+    })
+    .replace(/\{(\d+)(:mon)?\}/g, (_, index, month) => {
+      const value = args[Number(index)];
+      return month ? (MONTHS[Number(value) - 1] ?? String(value)) : String(value ?? "");
+    });
 }
