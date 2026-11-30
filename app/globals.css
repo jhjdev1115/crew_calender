@@ -40,6 +40,20 @@ input,
 textarea {
   font: inherit;
 }
+/* iOS는 16px보다 작은 입력칸을 누르면 화면을 확대하고, 다른 화면으로 가도 확대된 채로 둔다 */
+input,
+textarea,
+select {
+  font-size: 16px;
+}
+/* iOS의 날짜 입력칸은 고유 최소 너비가 있어 width: 100%를 무시하고 화면 밖으로 나간다 */
+input[type="date"],
+input[type="datetime-local"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+}
 button {
   color: inherit;
 }
@@ -2863,7 +2877,7 @@ button.flight-line {
   height: 40px;
   border: 0;
   background: transparent;
-  color: var(--line);
+  color: #b9c4d6;
   font-size: 28px;
   line-height: 1;
   cursor: pointer;

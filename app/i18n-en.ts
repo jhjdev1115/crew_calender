@@ -143,6 +143,7 @@ export const en: Record<string, string> = {
   "{0}점": "{0} stars",
   "호텔, 교통, 먹거리, 치안처럼 다음 승무원에게 도움이 될 이야기를 적어주세요. 이름은 표시되지 않아요.": "Share what helps the next crew: hotel, transport, food, safety. Your name is never shown.",
   "후기 내용": "Review text",
+  "별점을 고르고 10자 이상 쓰면 등록할 수 있어요.": "Pick a rating and write at least 10 characters to post.",
   "후기를 저장했어요.": "Review saved.",
   "후기 고치기": "Update review",
   "익명으로 등록": "Post anonymously",

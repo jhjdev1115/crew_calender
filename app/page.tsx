@@ -1432,6 +1432,9 @@ function CityReviews({
             >
               {mine ? t("후기 고치기") : t("익명으로 등록")}
             </button>
+            {(rating === 0 || text.trim().length < 10) && (
+              <p className="log-note">{t("별점을 고르고 10자 이상 쓰면 등록할 수 있어요.")}</p>
+            )}
           </section>
         ) : role === "crew" && reviews ? (
           <div className="log-lock">
